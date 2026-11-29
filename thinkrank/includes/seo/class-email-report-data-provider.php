@@ -508,6 +508,9 @@ final class Email_Report_Data_Provider {
             $previous = [
                 'ai_sessions' => max(0, (int) ($double['ai_sessions'] ?? 0) - (int) ($current['ai_sessions'] ?? 0)),
                 'baseline'    => max(0, (int) ($double['baseline'] ?? 0) - (int) ($current['baseline'] ?? 0)),
+                // AI visits on rendered pages, so the previous share counts
+                // the same pages as the current one (#1588).
+                'ai_sessions_rendered' => max(0, (int) ($double['ai_sessions_rendered'] ?? $double['ai_sessions'] ?? 0) - (int) ($current['ai_sessions_rendered'] ?? $current['ai_sessions'] ?? 0)),
             ];
             return ['current' => $current, 'previous' => $previous];
         } catch (Throwable $e) {

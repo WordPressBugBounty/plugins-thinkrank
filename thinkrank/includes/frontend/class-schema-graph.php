@@ -141,6 +141,27 @@ class Schema_Graph {
     private const FOREIGN_FAQ_WIDGETS = [
         // Essential Addons for Elementor — Advanced Accordion.
         'eael-adv-accordion' => 'eael_adv_accordion_faq_schema_show',
+        // Elementor's own Accordion, Toggle and Nested Accordion each carry a
+        // "FAQ Schema" switch that prints a FAQPage from the body render (#1607).
+        'accordion'          => 'faq_schema',
+        'toggle'             => 'faq_schema',
+        'nested-accordion'   => 'faq_schema',
+    ];
+
+    /**
+     * Elementor V4 atomic elements that publish their own FAQPage.
+     *
+     * Atomic elements are stored by elType rather than widgetType, and their
+     * settings are typed props (`{"$$type":"boolean","value":true}`) rather than
+     * 'yes' strings, so they get their own map. Maps elType to the prop that
+     * arms the FAQ schema, and to the child elType the FAQPage is built from:
+     * Elementor emits nothing for an accordion with no items (#1607).
+     *
+     * @since 2.24.1
+     * @var array<string,array{0:string,1:string}>
+     */
+    private const FOREIGN_FAQ_ATOMIC_ELEMENTS = [
+        'e-accordion' => ['faq_schema', 'e-accordion-item'],
     ];
 
     /**
@@ -1992,6 +2013,21 @@ class Schema_Graph {
     }
 
     /**
+     * Whether another plugin or the page builder publishes a FAQPage here.
+     *
+     * The same test ThinkRank uses to stand its own FAQPage down, exposed so
+     * the answer-ready check and get-faq can credit a FAQPage that ThinkRank
+     * does not print itself (#1607).
+     *
+     * @since 2.24.1
+     * @param \WP_Post $post Post to inspect.
+     * @return bool
+     */
+    public static function has_third_party_faqpage(\WP_Post $post): bool {
+        return (new self())->has_foreign_faq_source($post);
+    }
+
+    /**
      * Whether another plugin publishes a FAQPage for this post.
      *
      * @since 2.1.0
@@ -2014,6 +2050,12 @@ class Schema_Graph {
      * @return bool
      */
     private function has_foreign_elementor_faq(\WP_Post $post): bool {
+        // A page switched back to the block editor keeps its Elementor tree,
+        // but Elementor no longer renders it, so nothing in it reaches the page.
+        if ('builder' !== (string) get_post_meta($post->ID, '_elementor_edit_mode', true)) {
+            return false;
+        }
+
         $raw = get_post_meta($post->ID, '_elementor_data', true);
         if (empty($raw) || !is_string($raw)) {
             return false;
@@ -2138,8 +2180,46 @@ class Schema_Graph {
                 return true;
             }
 
+            if ($this->atomic_element_publishes_faq($element, $settings)) {
+                return true;
+            }
+
             if (!empty($element['elements']) && is_array($element['elements'])
                 && $this->elements_have_foreign_faq($element['elements'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether one Elementor V4 atomic element will put a FAQPage on the page.
+     *
+     * @since 2.24.1
+     * @param array $element  One Elementor element.
+     * @param array $settings Its settings.
+     * @return bool
+     */
+    private function atomic_element_publishes_faq(array $element, array $settings): bool {
+        $type = is_string($element['elType'] ?? null) ? $element['elType'] : '';
+        if (!isset(self::FOREIGN_FAQ_ATOMIC_ELEMENTS[$type])) {
+            return false;
+        }
+
+        [$prop, $item_type] = self::FOREIGN_FAQ_ATOMIC_ELEMENTS[$type];
+
+        $value = $settings[$prop] ?? false;
+        if (is_array($value)) {
+            $value = $value['value'] ?? false;
+        }
+
+        if (true !== $value && 'yes' !== $value) {
+            return false;
+        }
+
+        foreach ((array) ($element['elements'] ?? []) as $child) {
+            if (is_array($child) && $item_type === ($child['elType'] ?? '')) {
                 return true;
             }
         }

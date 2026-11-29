@@ -9,7 +9,7 @@
  */
 
 import { useState, useEffect } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import {
 	SkeletonCard,
 	Card,
@@ -23,12 +23,21 @@ import {
 import MediaPicker from '../../../common/MediaPicker';
 import SettingsCard from '../../../common/SettingsCard';
 import SectionHeader from '../../../common/SectionHeader';
+import SettingRow from '../../../common/SettingRow';
 import FormField from '../../../common/FormField';
 import OptimizationButton from '../../../common/OptimizationButton';
 
 import RegenerationHealth from './RegenerationHealth';
+import SitemapOverview from './SitemapOverview';
+import ExcludeIdsField from './ExcludeIdsField';
+import SitemapStylePreview from './SitemapStylePreview';
 import { getSitemapTypeOptions } from './typeOptions';
-import { validateInput, validateSitemapUrl } from './validators';
+import {
+	validateInput,
+	validateSitemapUrl,
+	effectiveUrlPattern,
+	urlPatternMissingType,
+} from './validators';
 import { getDefaultSettings, applyPreset, applyUrlPattern } from './presets';
 import {
 	loadSettings,
@@ -217,23 +226,6 @@ const IconRefresh = () => (
 	</svg>
 );
 
-const IconInfo = () => (
-	<svg
-		width="15"
-		height="15"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		strokeWidth="2"
-		strokeLinecap="round"
-		strokeLinejoin="round"
-	>
-		<circle cx="12" cy="12" r="10" />
-		<line x1="12" y1="16" x2="12" y2="12" />
-		<line x1="12" y1="8" x2="12.01" y2="8" />
-	</svg>
-);
-
 /* ── Option arrays ───────────────────────────────────────────────────────── */
 
 const PRESET_OPTIONS = [
@@ -400,12 +392,16 @@ const SitemapGeneration = () => {
 				if (
 					key === 'custom_url_pattern' &&
 					value &&
+					!urlPatternMissingType(validatedValue) &&
 					newSettings.sitemap_urls
 				) {
+					// Built from the pattern as stored: the default when
+					// empty, always ending in .xml.
+					const pattern = effectiveUrlPattern(validatedValue);
 					if (selectedPreset === 'basic') {
 						setSelectedPreset('custom');
 						newSettings.selected_preset = 'custom';
-						const newUrl = value.replace('{type}', 'general');
+						const newUrl = pattern.replace('{type}', 'general');
 						newSettings.sitemap_urls = [
 							{
 								url: newUrl.startsWith('/')
@@ -425,7 +421,7 @@ const SitemapGeneration = () => {
 									sitemap.type === 'wordpress'
 								)
 									return sitemap;
-								const newUrl = value.replace(
+								const newUrl = pattern.replace(
 									'{type}',
 									sitemap.type
 								);
@@ -442,9 +438,9 @@ const SitemapGeneration = () => {
 
 				if (key === 'use_sitemap_index') {
 					if (value) {
-						const pattern =
-							newSettings.custom_url_pattern ||
-							'sitemap-{type}.xml';
+						const pattern = effectiveUrlPattern(
+							newSettings.custom_url_pattern
+						);
 						const child = (type) => {
 							let file = pattern.replace('{type}', type);
 							if (!file.startsWith('/')) file = '/' + file;
@@ -637,6 +633,64 @@ const SitemapGeneration = () => {
 	const homeUrl = window.thinkrankAdmin?.siteUrl || siteUrl;
 	const ctx = getApiContext();
 
+	// Stored as "1" / "" by the settings endpoint.
+	const usesIndex = ['1', 1, true].includes(settings.use_sitemap_index);
+	const childSitemaps = (settings.sitemap_urls || []).filter(
+		(sitemap) => sitemap.type !== 'index'
+	);
+	// What the field shows (as typed) and what the files are named from.
+	const typedPattern = settings.custom_url_pattern ?? '';
+	const urlPattern = effectiveUrlPattern(typedPattern);
+	const patternMissingType = urlPatternMissingType(typedPattern);
+	const mainSitemapUrl = usesIndex
+		? `${siteUrl}/sitemap_index.xml`
+		: `${siteUrl}${childSitemaps[0]?.url || '/sitemap.xml'}`;
+
+	/**
+	 * One row's state, from the same predicates the rest of the screen uses.
+	 *
+	 * @param {Object} sitemap Row.
+	 * @return {{label: string, dotClass: string, textClass: string}} Status.
+	 */
+	const rowStatus = (sitemap) => {
+		if (isUnregistered(sitemap)) {
+			return {
+				label: __('Not registered', 'thinkrank'),
+				dotClass: 'tr-bg-warning',
+				textClass: 'tr-text-warning',
+			};
+		}
+		if (unpublishedReason(sitemap) === 'empty') {
+			return {
+				label: __('Nothing to list', 'thinkrank'),
+				dotClass: 'tr-bg-line',
+				textClass: 'tr-text-tertiary',
+			};
+		}
+		if (unpublishedReason(sitemap) === 'excluded') {
+			return {
+				label: __('Excluded', 'thinkrank'),
+				dotClass: 'tr-bg-line',
+				textClass: 'tr-text-tertiary',
+			};
+		}
+		if (!sitemapsAreLive) {
+			return {
+				label: __('Not generated', 'thinkrank'),
+				dotClass: 'tr-bg-line',
+				textClass: 'tr-text-tertiary',
+			};
+		}
+		return {
+			label:
+				sitemap.type === 'index'
+					? __('Index', 'thinkrank')
+					: __('Published', 'thinkrank'),
+			dotClass: 'tr-bg-success',
+			textClass: 'tr-text-success',
+		};
+	};
+
 	return (
 		<div className="thinkrank-sitemap-tab">
 			<RegenerationHealth health={health} />
@@ -664,264 +718,389 @@ const SitemapGeneration = () => {
 				)}
 			>
 				<Container direction="column" gap={4}>
+					{settings.enabled && (
+						<SitemapOverview
+							mainUrl={mainSitemapUrl}
+							isIndex={usesIndex}
+							isLive={sitemapsAreLive}
+							health={health}
+							deliveryMode={resolvedDeliveryMode}
+							publishedCount={
+								childSitemaps.filter(
+									(sitemap) => !unpublishedHint(sitemap)
+								).length
+							}
+							configuredCount={childSitemaps.length}
+						/>
+					)}
+
 					{/* ── Sitemap URLs ──────────────────────────────────── */}
 					<Card padding={false}>
 						<SectionHeader
 							title={__('Sitemap URLs', 'thinkrank')}
 							description={__(
-								'Configure which sitemaps are generated for your site',
+								'Which sitemaps are generated for your site, and how they are delivered.',
 								'thinkrank'
 							)}
 						/>
-						<div className="tr-p-5 tr-flex tr-flex-col tr-gap-4">
-							{settings.use_sitemap_index && (
-								<div className="tr-flex tr-items-start tr-gap-2 tr-bg-brand-bg tr-border tr-border-brand tr-rounded-lg tr-p-3">
-									<span className="tr-text-brand tr-shrink-0 tr-mt-0.5">
-										<IconInfo />
-									</span>
-									<p className="tr-text-xs tr-text-brand tr-m-0">
-										{__('Sitemap index: ', 'thinkrank')}
-										<a
-											href={`${siteUrl}/sitemap_index.xml`}
-											target="_blank"
-											rel="noopener noreferrer"
-											className="tr-text-brand tr-underline tr-inline-flex tr-items-center tr-gap-0.5"
-										>
-											{`${siteUrl}/sitemap_index.xml`}{' '}
-											<IconExternalLink />
-										</a>
-									</p>
-								</div>
-							)}
-
-							<Toggle
-								id="use-sitemap-index"
-								label={__('Use Sitemap Index', 'thinkrank')}
+						<div className="tr-flex tr-flex-col tr-divide-y tr-divide-line-2 tr-px-6">
+							<SettingRow
+								htmlFor="use-sitemap-index"
+								title={__('Use Sitemap Index', 'thinkrank')}
 								description={__(
 									'Generate a sitemap index referencing multiple individual sitemaps (recommended for large sites)',
 									'thinkrank'
 								)}
-								checked={!!settings.use_sitemap_index}
-								onChange={(value) =>
-									handleSettingChange(
-										'use_sitemap_index',
-										value
-									)
+								control={
+									<Toggle
+										id="use-sitemap-index"
+										checked={usesIndex}
+										onChange={(value) =>
+											handleSettingChange(
+												'use_sitemap_index',
+												value
+											)
+										}
+										disabled={!settings.enabled}
+									/>
 								}
-								disabled={!settings.enabled}
 							/>
 
-							<Select
-								label={__('Sitemap Delivery', 'thinkrank')}
-								value={settings.delivery_mode || 'auto'}
-								options={[
-									{
-										value: 'auto',
-										label: __(
-											'Automatic (recommended)',
-											'thinkrank'
-										),
-									},
-									{
-										value: 'static',
-										label: __(
-											'Static files in the site root',
-											'thinkrank'
-										),
-									},
-									{
-										value: 'dynamic',
-										label: __(
-											'Served by WordPress, no files written',
-											'thinkrank'
-										),
-									},
-								]}
-								onChange={(e) =>
-									handleSettingChange(
-										'delivery_mode',
-										e.target.value
-									)
-								}
+							<SettingRow
+								htmlFor="tr-sitemap-delivery"
+								title={__('Sitemap Delivery', 'thinkrank')}
 								description={__(
 									'Automatic writes sitemap files when your WordPress folder is writable, and serves the sitemap directly when it is not. Choose Served by WordPress if your host keeps the WordPress folder read only.',
 									'thinkrank'
 								)}
-								disabled={!settings.enabled}
-							/>
-
-							<Select
-								label={__('Quick Setup Templates', 'thinkrank')}
-								value={selectedPreset}
-								options={PRESET_OPTIONS}
-								onChange={(e) =>
-									applyPreset(e.target.value, ctx)
-								}
-								disabled={!settings.enabled}
-							/>
-
-							{/* Sitemap URL rows */}
-							<div className="tr-flex tr-flex-col tr-gap-2">
-								<p className="tr-text-xs tr-font-semibold tr-text-secondary tr-uppercase tr-tracking-wide tr-m-0">
-									{__('Sitemap URLs', 'thinkrank')}
-								</p>
-								{settings.sitemap_urls?.map(
-									(sitemap, index) => (
-										<div
-											key={index}
-											className="tr-flex tr-flex-wrap tr-items-end tr-gap-2 tr-border tr-border-secondary tr-rounded-lg tr-p-3"
-										>
-											<div className="tr-flex-1">
-												{/*
-												 * onChange stays free-form: validating every keystroke
-												 * rejected partial input (e.g. "/sitemap.x") and froze
-												 * the field. The URL is validated/normalised on blur.
-												 */}
-												<Input
-													id={`tr-sitemap-url-${index}`}
-													label={__(
-														'URL',
-														'thinkrank'
-													)}
-													value={sitemap.url}
-													onChange={(e) =>
-														updateSitemap(index, {
-															...sitemap,
-															url: e.target.value,
-														})
-													}
-													onBlur={(e) =>
-														updateSitemap(
-															index,
-															{
-																...sitemap,
-																url: e.target
-																	.value,
-															},
-															{
-																validateUrl: true,
-															}
-														)
-													}
-													placeholder="/sitemap.xml"
-													disabled={!settings.enabled}
-												/>
-											</div>
-											<div className="tr-w-36">
-												<Select
-													id={`tr-sitemap-type-${index}`}
-													label={__(
-														'Type',
-														'thinkrank'
-													)}
-													value={sitemap.type}
-													options={getSitemapTypeOptions(
-														sitemap.type,
-														loadedTypes || [],
-														typeLabels
-													)}
-													onChange={(e) =>
-														updateSitemap(index, {
-															...sitemap,
-															type: e.target
-																.value,
-														})
-													}
-													disabled={!settings.enabled}
-												/>
-											</div>
-											<button
-												onClick={() =>
-													removeSitemap(index)
-												}
-												disabled={
-													!settings.enabled ||
-													(settings.sitemap_urls
-														?.length ?? 0) <= 1
-												}
-												className="tr-flex tr-items-center tr-justify-center tr-w-10 tr-h-10 tr-rounded tr-border tr-border-danger tr-text-danger tr-bg-danger-bg hover:tr-bg-danger-bg tr-transition-colors tr-duration-150 tr-cursor-pointer disabled:tr-opacity-40 disabled:tr-cursor-not-allowed tr-shrink-0"
-											>
-												<IconTrash />
-											</button>
-											{/* Full-width second line, so the URL, Type and
-											     delete controls stay aligned on the first. */}
-											{isUnregistered(sitemap) && (
-												<p className="tr-w-full tr-text-xs tr-text-warning tr-m-0">
-													{__(
-														'Not published: this content type is no longer registered. Remove this URL, or reactivate the plugin that adds it.',
-														'thinkrank'
-													)}
-												</p>
-											)}
-											{unpublishedReason(sitemap) ===
-												'empty' && (
-												<p className="tr-w-full tr-text-xs tr-text-tertiary tr-m-0">
-													{__(
-														'Not published: there is no content of this type to list yet. It is published once there is.',
-														'thinkrank'
-													)}
-												</p>
-											)}
-											{unpublishedReason(sitemap) ===
-												'excluded' && (
-												<p className="tr-w-full tr-text-xs tr-text-tertiary tr-m-0">
-													{__(
-														'Not published: this content type is excluded from the sitemap in its content type settings.',
-														'thinkrank'
-													)}
-												</p>
-											)}
-										</div>
-									)
-								)}
-							</div>
-
-							<button
-								onClick={addNewSitemap}
-								disabled={!settings.enabled}
-								className="tr-flex tr-items-center tr-gap-1.5 tr-text-xs tr-font-medium tr-text-brand tr-bg-brand-bg tr-border tr-border-brand tr-rounded tr-px-3 tr-py-2 hover:tr-bg-brand-bg tr-transition-colors tr-duration-150 tr-cursor-pointer disabled:tr-opacity-50 disabled:tr-cursor-not-allowed tr-self-start"
-							>
-								<IconPlus />{' '}
-								{__('Add Sitemap URL', 'thinkrank')}
-							</button>
-
-							{/* View links — real once the URLs actually answer:
-							     after generation on a static site, or immediately
-							     on a dynamic one, where WordPress serves them and
-							     no file is ever written. Otherwise they 404, so
-							     render them disabled with a hint. */}
-							{settings.sitemap_urls?.length > 0 && (
-								<div>
-									<p className="tr-text-xs tr-font-semibold tr-text-secondary tr-uppercase tr-tracking-wide tr-m-0 tr-mb-2">
-										{__(
-											'View Generated Sitemaps',
+								control={
+									<Select
+										id="tr-sitemap-delivery"
+										label={__(
+											'Sitemap Delivery',
 											'thinkrank'
 										)}
-									</p>
-									<div className="tr-flex tr-flex-col tr-gap-1">
-										{settings.sitemap_urls.map(
-											(sitemap, index) =>
-												sitemapsAreLive &&
-												!unpublishedHint(sitemap) ? (
-													<div
+										hideLabelFromVision
+										className="tr-w-[260px]"
+										value={settings.delivery_mode || 'auto'}
+										options={[
+											{
+												value: 'auto',
+												label: __(
+													'Automatic (recommended)',
+													'thinkrank'
+												),
+											},
+											{
+												value: 'static',
+												label: __(
+													'Static files in the site root',
+													'thinkrank'
+												),
+											},
+											{
+												value: 'dynamic',
+												label: __(
+													'Served by WordPress, no files written',
+													'thinkrank'
+												),
+											},
+										]}
+										onChange={(e) =>
+											handleSettingChange(
+												'delivery_mode',
+												e.target.value
+											)
+										}
+										disabled={!settings.enabled}
+									/>
+								}
+							/>
+
+							<SettingRow
+								htmlFor="tr-sitemap-preset"
+								title={__('Quick Setup Templates', 'thinkrank')}
+								description={__(
+									'Fill the list below with a ready-made set of sitemaps. You can still edit every row afterwards.',
+									'thinkrank'
+								)}
+								control={
+									<Select
+										id="tr-sitemap-preset"
+										label={__(
+											'Quick Setup Templates',
+											'thinkrank'
+										)}
+										hideLabelFromVision
+										className="tr-w-[260px]"
+										value={selectedPreset}
+										options={PRESET_OPTIONS}
+										onChange={(e) =>
+											applyPreset(e.target.value, ctx)
+										}
+										disabled={!settings.enabled}
+									/>
+								}
+							/>
+
+							{/* Sitemap rows. Each row carries its own status
+							    and its own link, which only goes live once the
+							    URL answers: after generation on a static site,
+							    or straight away on a dynamic one, where
+							    WordPress serves it and no file is written.
+							    Otherwise it would 404, so it stays a disabled
+							    stand-in with the reason as its title. */}
+							<div className="tr-flex tr-flex-col tr-gap-3 tr-py-5">
+								<div className="tr-flex tr-items-center tr-justify-between tr-gap-3">
+									<h4 className="tr-m-0 tr-flex tr-items-center tr-gap-2 tr-text-sm tr-font-semibold tr-text-primary">
+										{__('Sitemaps', 'thinkrank')}
+										<span className="tr-rounded-full tr-bg-brand-bg tr-px-2 tr-py-0.5 tr-text-xs tr-font-medium tr-text-brand">
+											{settings.sitemap_urls?.length || 0}
+										</span>
+									</h4>
+									<Button
+										variant="secondary"
+										size="sm"
+										onClick={addNewSitemap}
+										disabled={!settings.enabled}
+									>
+										<IconPlus />
+										{__('Add Sitemap URL', 'thinkrank')}
+									</Button>
+								</div>
+
+								<div className="tr-overflow-hidden tr-rounded-lg tr-border tr-border-secondary tr-bg-white">
+									<div
+										aria-hidden="true"
+										className="tr-hidden tr-grid-cols-[140px_minmax(0,1fr)_190px_96px] tr-gap-3 tr-border-b tr-border-secondary tr-bg-brand-bg/40 tr-px-4 tr-py-2 tr-text-xs tr-font-medium tr-uppercase tr-tracking-wide tr-text-tertiary xl:tr-grid"
+									>
+										<span>{__('Status', 'thinkrank')}</span>
+										<span>{__('URL', 'thinkrank')}</span>
+										<span>{__('Type', 'thinkrank')}</span>
+										<span className="tr-sr-only">
+											{__('Actions', 'thinkrank')}
+										</span>
+									</div>
+									<ul className="tr-m-0 tr-list-none tr-divide-y tr-divide-line-2 tr-p-0">
+										{settings.sitemap_urls?.map(
+											(sitemap, index) => {
+												const status =
+													rowStatus(sitemap);
+												const hint =
+													unpublishedHint(sitemap) ||
+													(sitemapsAreLive
+														? null
+														: __(
+																'Generate the sitemap to enable this link',
+																'thinkrank'
+															));
+												let reason = null;
+												if (isUnregistered(sitemap)) {
+													reason = __(
+														'Not published: this content type is no longer registered. Remove this URL, or reactivate the plugin that adds it.',
+														'thinkrank'
+													);
+												} else if (
+													unpublishedReason(
+														sitemap
+													) === 'empty'
+												) {
+													reason = __(
+														'Not published: there is no content of this type to list yet. It is published once there is.',
+														'thinkrank'
+													);
+												} else if (
+													unpublishedReason(
+														sitemap
+													) === 'excluded'
+												) {
+													reason = __(
+														'Not published: this content type is excluded from the sitemap in its content type settings.',
+														'thinkrank'
+													);
+												}
+												return (
+													<li
 														key={index}
-														className="tr-flex tr-flex-wrap tr-items-center tr-gap-x-3 tr-gap-y-1"
+														data-sitemap-row={
+															sitemap.url
+														}
+														className="tr-m-0 tr-grid tr-grid-cols-1 tr-items-center tr-gap-x-3 tr-gap-y-1 tr-px-4 tr-py-2 hover:tr-bg-brand-bg/30 xl:tr-grid-cols-[140px_minmax(0,1fr)_190px_96px]"
 													>
-														<a
-															href={`${siteUrl}${sitemap.url}`}
-															target="_blank"
-															rel="noopener noreferrer"
-															className="tr-inline-flex tr-items-center tr-gap-1 tr-text-sm tr-text-brand hover:tr-underline"
+														<span
+															className={`tr-inline-flex tr-items-center tr-gap-2 tr-text-xs tr-font-medium ${status.textClass}`}
 														>
-															{sitemap.url}{' '}
-															<span className="tr-text-tertiary">
-																({sitemap.type})
-															</span>{' '}
-															<IconExternalLink />
-														</a>
+															<span
+																aria-hidden="true"
+																className={`tr-h-2 tr-w-2 tr-shrink-0 tr-rounded-full ${status.dotClass}`}
+															/>
+															{status.label}
+														</span>
+														<div className="tr-min-w-0">
+															{/*
+															 * onChange stays free-form: validating every keystroke
+															 * rejected partial input (e.g. "/sitemap.x") and froze
+															 * the field. The URL is validated/normalised on blur.
+															 */}
+															<Input
+																id={`tr-sitemap-url-${index}`}
+																label={__(
+																	'URL',
+																	'thinkrank'
+																)}
+																hideLabelFromVision
+																variant="ghost"
+																value={
+																	sitemap.url
+																}
+																onChange={(e) =>
+																	updateSitemap(
+																		index,
+																		{
+																			...sitemap,
+																			url: e
+																				.target
+																				.value,
+																		}
+																	)
+																}
+																onBlur={(e) =>
+																	updateSitemap(
+																		index,
+																		{
+																			...sitemap,
+																			url: e
+																				.target
+																				.value,
+																		},
+																		{
+																			validateUrl: true,
+																		}
+																	)
+																}
+																placeholder="/sitemap.xml"
+																disabled={
+																	!settings.enabled
+																}
+															/>
+														</div>
+														<Select
+															id={`tr-sitemap-type-${index}`}
+															label={__(
+																'Type',
+																'thinkrank'
+															)}
+															hideLabelFromVision
+															variant="ghost"
+															value={sitemap.type}
+															options={getSitemapTypeOptions(
+																sitemap.type,
+																loadedTypes ||
+																	[],
+																typeLabels
+															)}
+															onChange={(e) =>
+																updateSitemap(
+																	index,
+																	{
+																		...sitemap,
+																		type: e
+																			.target
+																			.value,
+																	}
+																)
+															}
+															disabled={
+																!settings.enabled
+															}
+														/>
+														<div className="tr-flex tr-items-center tr-justify-end tr-gap-1">
+															{hint ? (
+																<span
+																	data-sitemap-open={
+																		sitemap.url
+																	}
+																	title={hint}
+																	aria-label={
+																		hint
+																	}
+																	className="tr-flex tr-h-8 tr-w-8 tr-cursor-not-allowed tr-items-center tr-justify-center tr-rounded-md tr-text-line"
+																>
+																	<IconExternalLink />
+																</span>
+															) : (
+																<a
+																	data-sitemap-open={
+																		sitemap.url
+																	}
+																	href={`${siteUrl}${sitemap.url}`}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																	title={__(
+																		'Open',
+																		'thinkrank'
+																	)}
+																	aria-label={sprintf(
+																		/* translators: %s: sitemap URL. */
+																		__(
+																			'Open %s',
+																			'thinkrank'
+																		),
+																		sitemap.url
+																	)}
+																	className="tr-flex tr-h-8 tr-w-8 tr-items-center tr-justify-center tr-rounded-md tr-text-brand tr-no-underline hover:tr-bg-brand-bg"
+																>
+																	<IconExternalLink />
+																</a>
+															)}
+															<button
+																type="button"
+																onClick={() =>
+																	removeSitemap(
+																		index
+																	)
+																}
+																disabled={
+																	!settings.enabled ||
+																	(settings
+																		.sitemap_urls
+																		?.length ??
+																		0) <= 1
+																}
+																aria-label={sprintf(
+																	/* translators: %s: sitemap URL. */
+																	__(
+																		'Remove %s',
+																		'thinkrank'
+																	),
+																	sitemap.url
+																)}
+																title={__(
+																	'Remove',
+																	'thinkrank'
+																)}
+																className="tr-flex tr-h-8 tr-w-8 tr-shrink-0 tr-cursor-pointer tr-items-center tr-justify-center tr-rounded-md tr-border-0 tr-bg-transparent tr-text-tertiary tr-transition-colors tr-duration-150 hover:tr-bg-danger-bg hover:tr-text-danger disabled:tr-cursor-not-allowed disabled:tr-opacity-40"
+															>
+																<IconTrash />
+															</button>
+														</div>
+														{reason && (
+															<p
+																className={`tr-m-0 tr-text-xs xl:tr-col-start-2 xl:tr-col-end-5 xl:tr-pl-3 ${
+																	isUnregistered(
+																		sitemap
+																	)
+																		? 'tr-text-warning'
+																		: 'tr-text-tertiary'
+																}`}
+															>
+																{reason}
+															</p>
+														)}
 														{/* The XML no longer asks the browser to style
 														    it (#1606), so the styled page is linked here. */}
-														{!!settings.enable_styling &&
+														{!hint &&
+															!!settings.enable_styling &&
 															styledViewUrl(
 																sitemap.url,
 																homeUrl
@@ -933,7 +1112,7 @@ const SitemapGeneration = () => {
 																	)}
 																	target="_blank"
 																	rel="noopener noreferrer"
-																	className="tr-inline-flex tr-items-center tr-gap-1 tr-text-xs tr-text-brand hover:tr-underline"
+																	className="tr-inline-flex tr-items-center tr-gap-1 tr-text-xs tr-text-brand hover:tr-underline xl:tr-col-start-2 xl:tr-col-end-5 xl:tr-pl-3"
 																>
 																	{__(
 																		'View styled sitemap',
@@ -942,39 +1121,22 @@ const SitemapGeneration = () => {
 																	<IconExternalLink />
 																</a>
 															)}
-													</div>
-												) : (
-													<span
-														key={index}
-														title={
-															unpublishedHint(
-																sitemap
-															) ||
-															__(
-																'Generate the sitemap to enable this link',
-																'thinkrank'
-															)
-														}
-														className="tr-inline-flex tr-items-center tr-gap-1 tr-text-sm tr-text-tertiary tr-cursor-not-allowed"
-													>
-														{sitemap.url}{' '}
-														<span className="tr-text-tertiary">
-															({sitemap.type})
-														</span>
-													</span>
-												)
+													</li>
+												);
+											}
 										)}
-									</div>
-									{!sitemapsAreLive && (
-										<p className="tr-text-xs tr-text-tertiary tr-m-0 tr-mt-1">
-											{__(
-												'Click “Generate Sitemap” to create these files before viewing them.',
-												'thinkrank'
-											)}
-										</p>
-									)}
+									</ul>
 								</div>
-							)}
+
+								{!sitemapsAreLive && (
+									<p className="tr-m-0 tr-text-xs tr-text-tertiary">
+										{__(
+											'Click “Generate Sitemap” to create these files before opening them.',
+											'thinkrank'
+										)}
+									</p>
+								)}
+							</div>
 						</div>
 					</Card>
 
@@ -1112,123 +1274,156 @@ const SitemapGeneration = () => {
 							<SectionHeader
 								title={__('Content Filtering', 'thinkrank')}
 								description={__(
-									'Exclude specific content from your sitemaps',
+									'Leave specific content out of your sitemaps.',
 									'thinkrank'
 								)}
 							/>
-							<Container
-								direction="column"
-								gap={6}
-								className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
-							>
-								<FormField
+							<div className="tr-flex tr-flex-col tr-divide-y tr-divide-line-2 tr-px-6">
+								<ExcludeIdsField
 									id="tr-sm-exclude-posts"
+									type="post"
 									label={__('Exclude Posts', 'thinkrank')}
 									description={__(
-										'Comma-separated post IDs to exclude, e.g., 123, 456, 789',
+										'Posts, pages and other content to leave out of every sitemap. Search by title to add one.',
 										'thinkrank'
 									)}
+									value={settings.exclude_posts || ''}
+									onChange={(next) =>
+										handleSettingChange(
+											'exclude_posts',
+											next
+										)
+									}
 									disabled={!settings.enabled}
-								>
-									<Input
-										id="tr-sm-exclude-posts"
-										value={settings.exclude_posts || ''}
-										onChange={(e) =>
-											handleSettingChange(
-												'exclude_posts',
-												e.target.value
-											)
-										}
-										placeholder="123, 456, 789"
-										disabled={!settings.enabled}
-									/>
-								</FormField>
-								<FormField
+								/>
+								<ExcludeIdsField
 									id="tr-sm-exclude-terms"
+									type="term"
 									label={__('Exclude Terms', 'thinkrank')}
 									description={__(
-										'Comma-separated term IDs to exclude. Applies to all taxonomies',
+										'Categories, tags and other terms to leave out. Applies to every taxonomy.',
 										'thinkrank'
 									)}
+									value={settings.exclude_terms || ''}
+									onChange={(next) =>
+										handleSettingChange(
+											'exclude_terms',
+											next
+										)
+									}
 									disabled={!settings.enabled}
-									className="tr-pt-6"
-								>
-									<Input
-										id="tr-sm-exclude-terms"
-										value={settings.exclude_terms || ''}
-										onChange={(e) =>
-											handleSettingChange(
-												'exclude_terms',
-												e.target.value
-											)
-										}
-										placeholder="12, 34, 56"
-										disabled={!settings.enabled}
-									/>
-								</FormField>
-								<div className="tr-pt-6">
-									<Toggle
-										id="exclude-password-protected"
-										label={__(
-											'Exclude Password Protected Posts',
-											'thinkrank'
-										)}
-										description={__(
-											'When enabled, password-protected posts will be excluded from sitemaps',
-											'thinkrank'
-										)}
-										checked={
-											!!settings.exclude_password_protected
-										}
-										onChange={(value) =>
-											handleSettingChange(
-												'exclude_password_protected',
-												value
-											)
-										}
-										disabled={!settings.enabled}
-									/>
-								</div>
+								/>
+								<SettingRow
+									htmlFor="exclude-password-protected"
+									title={__(
+										'Exclude Password Protected Posts',
+										'thinkrank'
+									)}
+									description={__(
+										'When enabled, password-protected posts will be excluded from sitemaps',
+										'thinkrank'
+									)}
+									control={
+										<Toggle
+											id="exclude-password-protected"
+											checked={
+												!!settings.exclude_password_protected
+											}
+											onChange={(value) =>
+												handleSettingChange(
+													'exclude_password_protected',
+													value
+												)
+											}
+											disabled={!settings.enabled}
+										/>
+									}
+								/>
 
-								{/* Auto quality filtering info */}
-								<div className="tr-pt-6">
-									<div className="tr-bg-brand-bg tr-border tr-border-brand tr-rounded-lg tr-p-4">
-										<p className="tr-text-sm tr-font-semibold tr-text-brand tr-m-0 tr-mb-2">
+								{/* What the generator lists and leaves out,
+								    whatever the switches above say. */}
+								<div className="tr-py-5">
+									<div className="tr-rounded-lg tr-border tr-border-secondary tr-bg-brand-bg/30 tr-p-4">
+										<p className="tr-m-0 tr-mb-3 tr-text-sm tr-font-semibold tr-text-primary">
 											{__(
 												'What Gets Included',
 												'thinkrank'
 											)}
 										</p>
-										<ol className="tr-m-0 tr-pl-5 tr-flex tr-flex-col tr-gap-1">
+										<ul className="tr-m-0 tr-grid tr-list-none tr-grid-cols-1 tr-gap-2 tr-p-0 md:tr-grid-cols-2">
 											{[
-												__(
-													'Published, publicly viewable content of the enabled post types and taxonomies',
-													'thinkrank'
-												),
-												__(
-													'Excludes items set to noindex or excluded from search',
-													'thinkrank'
-												),
-												__(
-													'Password-protected content unless it is excluded above',
-													'thinkrank'
-												),
-												__(
-													'Never private, draft or scheduled content, which crawlers cannot open',
-													'thinkrank'
-												),
+												{
+													included: true,
+													text: __(
+														'Published, publicly viewable content of the enabled post types and taxonomies',
+														'thinkrank'
+													),
+												},
+												{
+													included: false,
+													text: __(
+														'Excludes items set to noindex or excluded from search',
+														'thinkrank'
+													),
+												},
+												{
+													included:
+														!settings.exclude_password_protected,
+													text: __(
+														'Password-protected content unless it is excluded above',
+														'thinkrank'
+													),
+												},
+												{
+													included: false,
+													text: __(
+														'Never private, draft or scheduled content, which crawlers cannot open',
+														'thinkrank'
+													),
+												},
 											].map((item, i) => (
 												<li
 													key={i}
-													className="tr-text-xs tr-text-brand"
+													className="tr-m-0 tr-flex tr-items-start tr-gap-2 tr-text-xs tr-text-secondary"
 												>
-													{item}
+													<svg
+														role="img"
+														aria-label={
+															item.included
+																? __(
+																		'Included',
+																		'thinkrank'
+																	)
+																: __(
+																		'Left out',
+																		'thinkrank'
+																	)
+														}
+														viewBox="0 0 16 16"
+														className={`tr-mt-px tr-h-4 tr-w-4 tr-shrink-0 tr-rounded-full tr-p-0.5 tr-text-white ${
+															item.included
+																? 'tr-bg-success'
+																: 'tr-bg-danger'
+														}`}
+														fill="none"
+														stroke="currentColor"
+														strokeWidth="2.5"
+														strokeLinecap="round"
+														strokeLinejoin="round"
+													>
+														{item.included ? (
+															<path d="M3.5 8.5l3 3 6-7" />
+														) : (
+															<path d="M4.5 4.5l7 7m0-7l-7 7" />
+														)}
+													</svg>
+													{item.text}
 												</li>
 											))}
-										</ol>
+										</ul>
 									</div>
 								</div>
-							</Container>
+							</div>
 						</Card>
 					</AdvancedOnly>
 
@@ -1344,18 +1539,14 @@ const SitemapGeneration = () => {
 							<SectionHeader
 								title={__('Advanced Options', 'thinkrank')}
 								description={__(
-									'Customize sitemap styling and filename patterns.',
+									'How the sitemap looks in a browser, and how its files are named.',
 									'thinkrank'
 								)}
 							/>
-							<Container
-								direction="column"
-								gap={6}
-								className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
-							>
-								<Toggle
-									id="enable-styling"
-									label={__(
+							<div className="tr-flex tr-flex-col tr-divide-y tr-divide-line-2 tr-px-6">
+								<SettingRow
+									htmlFor="enable-styling"
+									title={__(
 										'Enable Sitemap Styling',
 										'thinkrank'
 									)}
@@ -1363,57 +1554,20 @@ const SitemapGeneration = () => {
 										'Publish a styled, readable page for each sitemap. The XML that search engines read stays the same.',
 										'thinkrank'
 									)}
-									checked={!!settings.enable_styling}
-									onChange={(value) =>
-										persistSetting(
-											{ enable_styling: value },
-											value
-												? __(
-														'Sitemap styling is on.',
-														'thinkrank'
-													)
-												: __(
-														'Sitemap styling is off.',
-														'thinkrank'
-													)
-										)
-									}
-									disabled={
-										!settings.enabled || isTogglingFeature
-									}
-								/>
-								{/*
-								 * Branding. Hidden while styling is off, because
-								 * without a stylesheet there is nothing for any of
-								 * it to paint.
-								 */}
-								{!!settings.enable_styling && (
-									<Container
-										direction="column"
-										gap={5}
-										className="tr-pt-6"
-									>
+									control={
 										<Toggle
-											id="styling-logo"
-											label={__(
-												'Show Logo On Sitemap',
-												'thinkrank'
-											)}
-											description={__(
-												'Place a logo above the sitemap heading. Leave the image empty to use your site icon.',
-												'thinkrank'
-											)}
-											checked={!!settings.styling_logo}
+											id="enable-styling"
+											checked={!!settings.enable_styling}
 											onChange={(value) =>
 												persistSetting(
-													{ styling_logo: value },
+													{ enable_styling: value },
 													value
 														? __(
-																'Sitemap logo is on.',
+																'Sitemap styling is on.',
 																'thinkrank'
 															)
 														: __(
-																'Sitemap logo is off.',
+																'Sitemap styling is off.',
 																'thinkrank'
 															)
 												)
@@ -1423,127 +1577,217 @@ const SitemapGeneration = () => {
 												isTogglingFeature
 											}
 										/>
+									}
+								/>
 
-										{!!settings.styling_logo && (
-											<MediaPicker
+								{/*
+								 * Branding. Hidden while styling is off, because
+								 * without a stylesheet there is nothing for any of
+								 * it to paint.
+								 */}
+								{!!settings.enable_styling && (
+									<div className="tr-grid tr-grid-cols-1 tr-gap-6 tr-py-5 lg:tr-grid-cols-2">
+										<div className="tr-flex tr-flex-col tr-gap-5">
+											<Toggle
+												id="styling-logo"
 												label={__(
-													'Sitemap Logo',
+													'Show Logo On Sitemap',
 													'thinkrank'
 												)}
-												value={
-													settings.styling_logo_url ||
-													''
+												description={__(
+													'Place a logo above the sitemap heading. Leave the image empty to use your site icon.',
+													'thinkrank'
+												)}
+												checked={
+													!!settings.styling_logo
 												}
 												onChange={(value) =>
-													handleSettingChange(
-														'styling_logo_url',
-														value || ''
+													persistSetting(
+														{ styling_logo: value },
+														value
+															? __(
+																	'Sitemap logo is on.',
+																	'thinkrank'
+																)
+															: __(
+																	'Sitemap logo is off.',
+																	'thinkrank'
+																)
 													)
 												}
-												help={__(
-													'Shown at up to 64px tall. Empty falls back to your site icon.',
+												disabled={
+													!settings.enabled ||
+													isTogglingFeature
+												}
+											/>
+
+											{!!settings.styling_logo && (
+												<MediaPicker
+													label={__(
+														'Sitemap Logo',
+														'thinkrank'
+													)}
+													value={
+														settings.styling_logo_url ||
+														''
+													}
+													onChange={(value) =>
+														handleSettingChange(
+															'styling_logo_url',
+															value || ''
+														)
+													}
+													help={__(
+														'Shown at up to 64px tall. Empty falls back to your site icon.',
+														'thinkrank'
+													)}
+													allowedTypes={['image']}
+												/>
+											)}
+
+											<div className="tr-grid tr-grid-cols-1 tr-gap-4">
+												<ColorPicker
+													id="tr-sm-color-main"
+													label={__(
+														'Main Color',
+														'thinkrank'
+													)}
+													description={__(
+														'Header, table heading and links.',
+														'thinkrank'
+													)}
+													value={
+														settings.styling_color_main ||
+														''
+													}
+													fallback="#667eea"
+													onChange={(value) =>
+														handleSettingChange(
+															'styling_color_main',
+															value
+														)
+													}
+													disabled={!settings.enabled}
+												/>
+
+												<ColorPicker
+													id="tr-sm-color-accent"
+													label={__(
+														'Accent Color',
+														'thinkrank'
+													)}
+													description={__(
+														'Second half of the header gradient.',
+														'thinkrank'
+													)}
+													value={
+														settings.styling_color_accent ||
+														''
+													}
+													fallback="#764ba2"
+													onChange={(value) =>
+														handleSettingChange(
+															'styling_color_accent',
+															value
+														)
+													}
+													disabled={!settings.enabled}
+												/>
+											</div>
+
+											<p className="tr-m-0 tr-text-xs tr-text-tertiary">
+												{__(
+													'Leave a colour empty to keep the default.',
 													'thinkrank'
 												)}
-												allowedTypes={['image']}
-											/>
-										)}
+											</p>
+										</div>
 
-										<Container
-											direction="row"
-											gap={6}
-											className="tr-flex-wrap"
+										<SitemapStylePreview
+											main={settings.styling_color_main}
+											accent={
+												settings.styling_color_accent
+											}
+											showLogo={!!settings.styling_logo}
+											logoUrl={settings.styling_logo_url}
+											host={siteUrl.replace(
+												/^https?:\/\//,
+												''
+											)}
+										/>
+									</div>
+								)}
+
+								<div className="tr-flex tr-flex-col tr-gap-3 tr-py-5">
+									<div>
+										<label
+											htmlFor="tr-sm-url-pattern"
+											className="tr-text-sm tr-font-medium tr-text-primary"
 										>
-											<ColorPicker
-												id="tr-sm-color-main"
-												label={__(
-													'Main Color',
-													'thinkrank'
-												)}
-												description={__(
-													'Header, table heading and links.',
-													'thinkrank'
-												)}
-												value={
-													settings.styling_color_main ||
-													''
-												}
-												fallback="#667eea"
-												onChange={(value) =>
-													handleSettingChange(
-														'styling_color_main',
-														value
-													)
-												}
-												disabled={!settings.enabled}
-											/>
-
-											<ColorPicker
-												id="tr-sm-color-accent"
-												label={__(
-													'Accent Color',
-													'thinkrank'
-												)}
-												description={__(
-													'Second half of the header gradient.',
-													'thinkrank'
-												)}
-												value={
-													settings.styling_color_accent ||
-													''
-												}
-												fallback="#764ba2"
-												onChange={(value) =>
-													handleSettingChange(
-														'styling_color_accent',
-														value
-													)
-												}
-												disabled={!settings.enabled}
-											/>
-										</Container>
-
-										<p className="tr-text-xs tr-text-tertiary tr-m-0">
 											{__(
-												'Text colours are worked out from what you pick, so the sitemap stays readable whichever colours you choose. Leave a colour empty to keep the default.',
+												'Custom Sitemap Filename Pattern',
+												'thinkrank'
+											)}
+										</label>
+										<p className="tr-m-0 tr-mt-1 tr-text-xs tr-text-tertiary">
+											{__(
+												'{type} becomes the content type in each file name. Applies to the Segmented, E-commerce and Complete templates.',
 												'thinkrank'
 											)}
 										</p>
-									</Container>
-								)}
-
-								<FormField
-									id="tr-sm-url-pattern"
-									label={__(
-										'Custom Sitemap Filename Pattern',
-										'thinkrank'
-									)}
-									description={__(
-										'Use {type} as placeholder for content type, e.g., seo-{type}.xml. Applies to Segmented, E-commerce, and Complete templates.',
-										'thinkrank'
-									)}
-									disabled={!settings.enabled}
-									className="tr-pt-6"
-								>
-									<Input
-										id="tr-sm-url-pattern"
-										value={(
-											settings.custom_url_pattern ||
-											'sitemap-{type}.xml'
-										).replace(/^\/+/, '')}
-										onChange={(e) =>
-											handleSettingChange(
-												'custom_url_pattern',
-												e.target.value.replace(
-													/^\/+/,
-													''
+									</div>
+									<div className="tr-max-w-md">
+										<Input
+											id="tr-sm-url-pattern"
+											label={__(
+												'Custom Sitemap Filename Pattern',
+												'thinkrank'
+											)}
+											hideLabelFromVision
+											value={typedPattern}
+											onChange={(e) =>
+												handleSettingChange(
+													'custom_url_pattern',
+													e.target.value.replace(
+														/^\/+/,
+														''
+													)
 												)
-											)
-										}
-										placeholder="sitemap-{type}.xml"
-										disabled={!settings.enabled}
-									/>
-								</FormField>
-							</Container>
+											}
+											placeholder="sitemap-{type}.xml"
+											disabled={!settings.enabled}
+										/>
+									</div>
+									{!patternMissingType ? (
+										<p
+											data-pattern-example
+											className="tr-m-0 tr-flex tr-flex-wrap tr-items-center tr-gap-2 tr-text-xs tr-text-tertiary"
+										>
+											{__('Gives', 'thinkrank')}
+											{['posts', 'pages', 'product'].map(
+												(type) => (
+													<code
+														key={type}
+														className="tr-rounded tr-border tr-border-secondary tr-bg-white tr-px-2 tr-py-0.5 tr-font-mono tr-text-xs tr-text-primary"
+													>
+														{`/${urlPattern.replace(
+															/\{type\}/g,
+															type
+														)}`}
+													</code>
+												)
+											)}
+										</p>
+									) : (
+										<p className="tr-m-0 tr-text-xs tr-font-medium tr-text-warning">
+											{__(
+												'Add {type} to the pattern. Without it every sitemap gets the same file name.',
+												'thinkrank'
+											)}
+										</p>
+									)}
+								</div>
+							</div>
 						</Card>
 					</AdvancedOnly>
 
@@ -1553,7 +1797,9 @@ const SitemapGeneration = () => {
 							variant="primary"
 							onClick={() => saveSettings(ctx)}
 							loading={isSaving}
-							disabled={!hasChanges || isSaving}
+							disabled={
+								!hasChanges || isSaving || patternMissingType
+							}
 						>
 							{isSaving
 								? __('Saving…', 'thinkrank')

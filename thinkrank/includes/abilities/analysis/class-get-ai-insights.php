@@ -95,11 +95,19 @@ class Get_Ai_Insights extends Ability_Base {
 				],
 				'baseline'          => [
 					'type'        => 'integer',
-					'description' => __( 'All tracked pageviews in the range.', 'thinkrank' ),
+					'description' => __( 'Human pageviews the site rendered in the range. Pages served from a full-page cache are not counted.', 'thinkrank' ),
+				],
+				'ai_sessions_rendered' => [
+					'type'        => 'integer',
+					'description' => __( 'AI referral visits on pages the site rendered, the same pages the baseline counts.', 'thinkrank' ),
+				],
+				'ai_sessions_recovered' => [
+					'type'        => 'integer',
+					'description' => __( 'AI referral visits counted on cached pages. Included in ai_sessions, left out of ai_share.', 'thinkrank' ),
 				],
 				'ai_share'          => [
 					'type'        => 'number',
-					'description' => __( 'AI referral visits as a percentage of all tracked pageviews.', 'thinkrank' ),
+					'description' => __( 'ai_sessions_rendered as a percentage of baseline. Visits on cached pages are left out of both sides.', 'thinkrank' ),
 				],
 				'platforms'         => [
 					'type'        => 'object',

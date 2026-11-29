@@ -60,6 +60,10 @@ class Activator {
         $this->restore_webroot_artifacts();
         $this->set_activation_flag();
 
+        // The attachment lookup's listeners were not running while the plugin
+        // was off, so its cached answers may predate uploads made meanwhile.
+        \ThinkRank\SEO\Attachment_Lookup::library_changed();
+
         // Grant the admin capabilities here rather than waiting for the `init`
         // hook Role_Manager registers, so the menu is reachable on the very
         // first admin request after activation.

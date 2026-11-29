@@ -114,28 +114,90 @@ const ROWS = {
 };
 
 /**
- * A path pair, before and after.
+ * The two addresses a switch moves a page between, with the site's domain.
  *
- * @param {Object} props        Props.
- * @param {string} props.before Path with the base.
- * @param {string} props.after  Path without it.
- * @return {JSX.Element} The example line.
+ * The live address is the one the page answers on right now; the other one
+ * either redirects to it (switch on) or is what the switch would give it
+ * (switch off), so the labels follow the switch.
+ *
+ * @param {Object}  props         Props.
+ * @param {string}  props.before  Path with the base.
+ * @param {string}  props.after   Path without it.
+ * @param {boolean} props.checked Whether the switch is on.
+ * @param {string}  props.homeUrl Site home URL.
+ * @return {JSX.Element} The preview.
  */
-const ExamplePaths = ({ before, after }) => {
-	const pathStyle = {
-		background: 'var(--tr-bg-subtle, #f3f4f6)',
-		borderRadius: '4px',
-		padding: '2px 6px',
-	};
+export const UrlPreview = ({ before, after, checked, homeUrl = '' }) => {
+	const host = homeUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+	const rows = [
+		{
+			tag: __('Live', 'thinkrank'),
+			tagClass: 'tr-text-success',
+			path: checked ? after : before,
+			pathClass: 'tr-font-semibold tr-text-brand',
+		},
+		{
+			tag: checked
+				? __('Redirects (301)', 'thinkrank')
+				: __('When on', 'thinkrank'),
+			tagClass: 'tr-text-tertiary',
+			path: checked ? before : after,
+			pathClass: checked
+				? 'tr-text-tertiary tr-line-through'
+				: 'tr-text-secondary',
+		},
+	];
 
+	// One monospace block, like the served robots.txt view, so the labels
+	// and the paths line up as columns instead of mixing two typefaces.
 	return (
-		<p className="tr-m-0 tr-mt-2 tr-flex tr-flex-wrap tr-items-center tr-gap-2 tr-text-xs tr-text-tertiary">
-			<code style={pathStyle}>{before}</code>
-			<span aria-hidden="true">→</span>
-			<code style={pathStyle}>{after}</code>
-		</p>
+		<div className="tr-mt-3 tr-overflow-x-auto tr-rounded-lg tr-border tr-border-secondary tr-bg-brand-bg/40 tr-px-4 tr-py-3 tr-font-mono tr-text-xs tr-leading-6">
+			{rows.map((row) => (
+				<div
+					key={row.tag}
+					className="tr-flex tr-min-w-max tr-items-baseline tr-gap-4 tr-whitespace-pre"
+				>
+					<span
+						className={`tr-w-32 tr-shrink-0 tr-text-[11px] tr-font-semibold tr-uppercase tr-tracking-wide ${row.tagClass}`}
+					>
+						{row.tag}
+					</span>
+					<span className={row.pathClass}>
+						<span className="tr-font-normal tr-text-tertiary tr-no-underline">
+							{host}
+						</span>
+						{row.path}
+					</span>
+				</div>
+			))}
+		</div>
 	);
 };
+
+/**
+ * Warning that names the items keeping their base, one chip each.
+ *
+ * @param {Object}   props         Props.
+ * @param {string}   props.message What happens and why.
+ * @param {string[]} props.items   Paths or slugs.
+ * @return {JSX.Element} The warning.
+ */
+const KeepingBaseAlert = ({ message, items }) => (
+	<Alert variant="warning">
+		<div className="tr-flex tr-flex-col tr-gap-2">
+			<span>{message}</span>
+			<ul className="tr-m-0 tr-flex tr-list-none tr-flex-wrap tr-gap-1.5 tr-p-0">
+				{items.map((item) => (
+					<li key={item} className="tr-m-0">
+						<code className="tr-rounded tr-border tr-border-warning/30 tr-bg-white tr-px-2 tr-py-0.5 tr-text-xs tr-text-primary">
+							{item}
+						</code>
+					</li>
+				))}
+			</ul>
+		</div>
+	</Alert>
+);
 
 /**
  * The permalink switches for one screen.
@@ -265,28 +327,22 @@ const PermalinkSettings = ({ scope = 'categories' }) => {
 							</Alert>
 						)}
 						{categoriesKeepingBase.length > 0 && (
-							<Alert variant="warning">
-								{sprintf(
-									/* translators: %s: comma-separated category paths. */
-									__(
-										'These post categories keep their base, because a product category, page or post already uses the same address, or WordPress reserves it, such as for a date archive: %s. Change the slug to give the post category the shorter address.',
-										'thinkrank'
-									),
-									categoriesKeepingBase.join(', ')
+							<KeepingBaseAlert
+								message={__(
+									'These post categories keep their base, because a product category, page or post already uses the same address, or WordPress reserves it, such as for a date archive. Change the slug to give the post category the shorter address.',
+									'thinkrank'
 								)}
-							</Alert>
+								items={categoriesKeepingBase}
+							/>
 						)}
 						{productCategoriesKeepingBase.length > 0 && (
-							<Alert variant="warning">
-								{sprintf(
-									/* translators: %s: comma-separated category paths. */
-									__(
-										'These product categories keep their base, because a page or post already uses the same address, or WordPress reserves it, such as for a date archive: %s. Change the slug to give the category the shorter address.',
-										'thinkrank'
-									),
-									productCategoriesKeepingBase.join(', ')
+							<KeepingBaseAlert
+								message={__(
+									'These product categories keep their base, because a page or post already uses the same address, or WordPress reserves it, such as for a date archive. Change the slug to give the category the shorter address.',
+									'thinkrank'
 								)}
-							</Alert>
+								items={productCategoriesKeepingBase}
+							/>
 						)}
 						{productsKeepBaseUnderStructure && (
 							<Alert variant="warning">
@@ -297,16 +353,13 @@ const PermalinkSettings = ({ scope = 'categories' }) => {
 							</Alert>
 						)}
 						{productsKeepingBase.length > 0 && (
-							<Alert variant="warning">
-								{sprintf(
-									/* translators: %s: comma-separated product slugs. */
-									__(
-										'These products keep their base, because a page, post, category or media file already uses the same address, or WordPress reads it as something else, such as a date archive: %s. Change the slug to give the product the shorter address.',
-										'thinkrank'
-									),
-									productsKeepingBase.join(', ')
+							<KeepingBaseAlert
+								message={__(
+									'These products keep their base, because a page, post, category or media file already uses the same address, or WordPress reads it as something else, such as a date archive. Change the slug to give the product the shorter address.',
+									'thinkrank'
 								)}
-							</Alert>
+								items={productsKeepingBase}
+							/>
 						)}
 					</div>
 				)}
@@ -348,7 +401,12 @@ const PermalinkSettings = ({ scope = 'categories' }) => {
 									)
 								}
 							>
-								<ExamplePaths before={before} after={after} />
+								<UrlPreview
+									before={before}
+									after={after}
+									checked={!!settings[row.key]}
+									homeUrl={context.home_url}
+								/>
 							</ToggleRow>
 						);
 					})}

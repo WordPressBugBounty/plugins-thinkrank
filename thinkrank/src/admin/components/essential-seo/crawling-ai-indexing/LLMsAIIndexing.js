@@ -1,15 +1,19 @@
 /**
  * LLMs.txt AI Indexing Component
  *
- * Redesigned — uses plugin UI components and Tailwind classes.
+ * Built from the house UI components (docs/ui/design-system.md). The feature
+ * switch and Auto-generate save as soon as they are flipped; the text fields
+ * and Delivery Method stay on Save Settings.
  *
  * @package
  * @since 1.0.0
  */
 
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
+	Alert,
+	Badge,
 	SkeletonCard,
 	Card,
 	Input,
@@ -21,11 +25,11 @@ import {
 	SettingsLoadError,
 } from '../../ui';
 import apiFetch from '@wordpress/api-fetch';
-import SettingsCard from '../../common/SettingsCard';
 import SectionHeader from '../../common/SectionHeader';
 import FormField from '../../common/FormField';
 import OptimizationButton from '../../common/OptimizationButton';
 import LLMsTxtValidation from './LLMsTxtValidation';
+import { publishNotice } from './publishNotice';
 import ModelBadge from '../../shared/ModelBadge';
 import useAutosaveSettings from '../../../hooks/useAutosaveSettings';
 import logger from '../../../../shared/utils/logger';
@@ -70,99 +74,6 @@ const DELIVERY_MODE_OPTIONS = [
 	{ value: 'dynamic', label: __('Served by WordPress', 'thinkrank') },
 ];
 
-const IconGlobe = () => (
-	<svg
-		width="15"
-		height="15"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		strokeWidth="2"
-		strokeLinecap="round"
-		strokeLinejoin="round"
-	>
-		<circle cx="12" cy="12" r="10" />
-		<line x1="2" y1="12" x2="22" y2="12" />
-		<path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-	</svg>
-);
-
-const IconBriefcase = () => (
-	<svg
-		width="15"
-		height="15"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		strokeWidth="2"
-		strokeLinecap="round"
-		strokeLinejoin="round"
-	>
-		<rect x="2" y="7" width="20" height="14" rx="2" />
-		<path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-	</svg>
-);
-
-const IconCode = () => (
-	<svg
-		width="15"
-		height="15"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		strokeWidth="2"
-		strokeLinecap="round"
-		strokeLinejoin="round"
-	>
-		<polyline points="16 18 22 12 16 6" />
-		<polyline points="8 6 2 12 8 18" />
-	</svg>
-);
-
-const IconList = () => (
-	<svg
-		width="15"
-		height="15"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		strokeWidth="2"
-		strokeLinecap="round"
-		strokeLinejoin="round"
-	>
-		<line x1="8" y1="6" x2="21" y2="6" />
-		<line x1="8" y1="12" x2="21" y2="12" />
-		<line x1="8" y1="18" x2="21" y2="18" />
-		<line x1="3" y1="6" x2="3.01" y2="6" />
-		<line x1="3" y1="12" x2="3.01" y2="12" />
-		<line x1="3" y1="18" x2="3.01" y2="18" />
-	</svg>
-);
-
-const IconCpu = () => (
-	<svg
-		width="15"
-		height="15"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		strokeWidth="2"
-		strokeLinecap="round"
-		strokeLinejoin="round"
-	>
-		<rect x="4" y="4" width="16" height="16" rx="2" />
-		<rect x="9" y="9" width="6" height="6" />
-		<line x1="9" y1="1" x2="9" y2="4" />
-		<line x1="15" y1="1" x2="15" y2="4" />
-		<line x1="9" y1="20" x2="9" y2="23" />
-		<line x1="15" y1="20" x2="15" y2="23" />
-		<line x1="20" y1="9" x2="23" y2="9" />
-		<line x1="20" y1="14" x2="23" y2="14" />
-		<line x1="1" y1="9" x2="4" y2="9" />
-		<line x1="1" y1="14" x2="4" y2="14" />
-	</svg>
-);
-
 const IconFileText = () => (
 	<svg
 		width="15"
@@ -198,6 +109,19 @@ const IconExternalLink = () => (
 		<line x1="10" y1="14" x2="21" y2="3" />
 	</svg>
 );
+
+/**
+ * Badge variant for an AI optimization score out of 100.
+ *
+ * @param {number} score Score.
+ * @return {string} Badge variant.
+ */
+const scoreVariant = (score) => {
+	if (score >= 80) {
+		return 'good';
+	}
+	return score >= 60 ? 'warning' : 'poor';
+};
 
 /**
  * Shorthand for error logging with LLMs.txt context
@@ -332,6 +256,11 @@ const LLMsAIIndexing = () => {
 	const [isAiOptimizing, setIsAiOptimizing] = useState(false);
 	const [isValidating, setIsValidating] = useState(false);
 	const [settings, setSettings] = useState({});
+	// What the server last confirmed. A switch saves this plus its own
+	// change, so flipping one never publishes text still being typed. A ref,
+	// not state: two switches flipped in quick succession queue two saves,
+	// and the second must build on what the first just stored.
+	const savedRef = useRef({});
 	const [hasChanges, setHasChanges] = useState(false);
 	const [notice, setNotice] = useState(null);
 	const [fileStatus, setFileStatus] = useState({});
@@ -352,6 +281,8 @@ const LLMsAIIndexing = () => {
 			});
 			if (response.success && response.data) {
 				setSettings(response.data.settings || getDefaultSettings());
+				savedRef.current =
+					response.data.settings || getDefaultSettings();
 				setFileStatus(response.data.file_status || {});
 				setOptimizationHistory(
 					response.data.optimization_history || []
@@ -394,10 +325,12 @@ const LLMsAIIndexing = () => {
 				method: 'GET',
 			});
 			if (response.success) {
-				setSettings({
+				const loaded = {
 					...getDefaultSettings(),
 					...response.data.settings,
-				});
+				};
+				setSettings(loaded);
+				savedRef.current = loaded;
 				setLoadFailed(false);
 			} else {
 				throw new Error(
@@ -489,6 +422,7 @@ const LLMsAIIndexing = () => {
 			});
 			if (response.success) {
 				setHasChanges(false);
+				savedRef.current = settings;
 				// A delivery-mode switch that could not move the published
 				// document — or one that landed on a server serving the file
 				// without a character set — still saves, but comes back with an
@@ -523,23 +457,30 @@ const LLMsAIIndexing = () => {
 		}
 	};
 
-	// The feature switch IS the save: flipping it persists immediately and
-	// rolls back if the request fails. The other fields — auto-generate
-	// included — stay on the Save Settings button.
-	const { update: updateFeature, isSaving: isTogglingFeature } =
+	// A switch IS the save: flipping the feature switch or Auto-generate
+	// persists at once and rolls back if the request fails. The text fields
+	// and Delivery Method stay on the Save Settings button.
+	//
+	// The request carries the last saved settings plus the switch's own
+	// change, not the form as it stands: posting `next` would have saved
+	// every half-typed field along with the switch.
+	const { update: updateSwitch, isSaving: isTogglingSwitch } =
 		useAutosaveSettings({
 			settings,
 			setSettings,
-			save: async (next) => {
+			save: async (next, patch) => {
+				const body = { ...savedRef.current, ...patch };
 				const response = await apiFetch({
 					path: '/thinkrank/v1/llms-txt/settings',
 					method: 'POST',
-					data: { settings: next, context_type: 'site' },
+					data: { settings: body, context_type: 'site' },
 				});
 
 				if (!response.success) {
 					throw new Error(getErrorMessage(response).message);
 				}
+
+				savedRef.current = body;
 			},
 			logLabel: 'LLMs.txt',
 		});
@@ -602,13 +543,7 @@ const LLMsAIIndexing = () => {
 			});
 
 			if (response.success) {
-				setNotice({
-					status: 'success',
-					message: __(
-						'LLMs.txt generated successfully! File saved to website root.',
-						'thinkrank'
-					),
-				});
+				setNotice(publishNotice(response));
 				loadFileStatus();
 			} else {
 				const errorInfo = getErrorMessage(response);
@@ -829,663 +764,754 @@ const LLMsAIIndexing = () => {
 
 	return (
 		<div className="thinkrank-llms-txt-tab">
-			<SettingsCard
-				title={__('LLMs.txt Management', 'thinkrank')}
-				enabled={settings.enabled}
-				onToggle={(value) =>
-					updateFeature(
-						{ enabled: value },
-						value
-							? __('LLMs.txt is on.', 'thinkrank')
-							: __('LLMs.txt is off.', 'thinkrank')
-					)
-				}
-				toggleLabel={__('Enable LLMs.txt', 'thinkrank')}
-				toggleBusy={isTogglingFeature}
-				optimizationButtons={getOptimizationButtonConfig()}
-				notice={notice}
-				onNoticeRemove={() => setNotice(null)}
-				showDisabledWarning={true}
-				disabledWarningMessage={__(
-					'LLMs.txt generation is disabled. Enable to configure website information and generate AI-friendly documentation.',
-					'thinkrank'
-				)}
-			>
-				<Container direction="column" gap={4}>
-					{/* ── Website Information ───────────────────────────────── */}
-					<Card padding={false}>
-						<SectionHeader
-							title={__('Website Information', 'thinkrank')}
-							description={__(
-								'Core details used to generate your LLMs.txt file',
-								'thinkrank'
-							)}
-						/>
-						<Container
-							direction="column"
-							gap={6}
-							className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
-						>
-							<FormField
-								id="tr-llms-site-name"
-								label={__('Website Title', 'thinkrank')}
-								description={__(
-									'The name of your website as it will appear in the LLMs.txt file',
-									'thinkrank'
-								)}
-								disabled={disabled}
-							>
-								<Input
-									id="tr-llms-site-name"
-									value={settings.site_name || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'site_name',
-											e.target.value
-										)
-									}
-									placeholder={__(
-										'Your Website',
-										'thinkrank'
-									)}
-									disabled={disabled}
-								/>
-							</FormField>
-							<FormField
-								id="tr-llms-desc"
-								label={__('Website Description *', 'thinkrank')}
-								description={__(
-									'Comprehensive description of your website and its purpose (required)',
-									'thinkrank'
-								)}
-								disabled={disabled}
-								className="tr-pt-6"
-							>
-								<Textarea
-									id="tr-llms-desc"
-									value={settings.website_description || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'website_description',
-											e.target.value
-										)
-									}
-									placeholder={__(
-										'Describe what your website does, its main purpose, and key objectives…',
-										'thinkrank'
-									)}
-									rows={4}
-									disabled={disabled}
-								/>
-							</FormField>
-							<FormField
-								id="tr-llms-features"
-								label={__('Key Features *', 'thinkrank')}
-								description={__(
-									'Main features and functionality of your website (required). One feature per line: a comma stays part of a feature, it does not start a new one.',
-									'thinkrank'
-								)}
-								disabled={disabled}
-								className="tr-pt-6"
-							>
-								<Textarea
-									id="tr-llms-features"
-									value={settings.key_features || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'key_features',
-											e.target.value
-										)
-									}
-									placeholder={__(
-										'One feature per line, e.g. Collect reviews from Trustpilot, Google and Etsy',
-										'thinkrank'
-									)}
-									rows={3}
-									disabled={disabled}
-								/>
-							</FormField>
-						</Container>
-					</Card>
-
-					{/* ── Business Details ──────────────────────────────────── */}
-					<Card padding={false}>
-						<SectionHeader
-							title={__('Business Details', 'thinkrank')}
-							description={__(
-								'Audience and business type details.',
-								'thinkrank'
-							)}
-						/>
-						<Container
-							direction="column"
-							gap={6}
-							className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
-						>
-							<FormField
-								id="tr-llms-audience"
-								label={__('Target Audience *', 'thinkrank')}
-								description={__(
-									'Primary audience for your website (required)',
-									'thinkrank'
-								)}
-								disabled={disabled}
-							>
-								<Select
-									id="tr-llms-audience"
-									value={
-										settings.target_audience || 'general'
-									}
-									options={TARGET_AUDIENCE_OPTIONS}
-									onChange={(e) =>
-										handleSettingChange(
-											'target_audience',
-											e.target.value
-										)
-									}
-									disabled={disabled}
-								/>
-							</FormField>
-							<FormField
-								id="tr-llms-biz-type"
-								label={__('Business Type', 'thinkrank')}
-								description={__(
-									'Type of website or business',
-									'thinkrank'
-								)}
-								disabled={disabled}
-								className="tr-pt-6"
-							>
-								<Select
-									id="tr-llms-biz-type"
-									value={settings.business_type || 'website'}
-									options={BUSINESS_TYPE_OPTIONS}
-									onChange={(e) =>
-										handleSettingChange(
-											'business_type',
-											e.target.value
-										)
-									}
-									disabled={disabled}
-								/>
-							</FormField>
-						</Container>
-					</Card>
-
-					{/* ── Technical Information ─────────────────────────────── */}
-					<Card padding={false}>
-						<SectionHeader
-							title={__('Technical Information', 'thinkrank')}
-							description={__(
-								'Stack, methodology, and setup details.',
-								'thinkrank'
-							)}
-						/>
-						<Container
-							direction="column"
-							gap={6}
-							className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
-						>
-							<FormField
-								id="tr-llms-stack"
-								label={__('Technical Stack', 'thinkrank')}
-								description={__(
-									'Technologies and frameworks used',
-									'thinkrank'
-								)}
-								disabled={disabled}
-							>
-								<Textarea
-									id="tr-llms-stack"
-									value={settings.technical_stack || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'technical_stack',
-											e.target.value
-										)
-									}
-									placeholder={__(
-										'e.g., WordPress, PHP, JavaScript, MySQL, React…',
-										'thinkrank'
-									)}
-									rows={2}
-									disabled={disabled}
-								/>
-							</FormField>
-							<FormField
-								id="tr-llms-dev-approach"
-								label={__('Development Approach', 'thinkrank')}
-								description={__(
-									'Development methodology and practices',
-									'thinkrank'
-								)}
-								disabled={disabled}
-								className="tr-pt-6"
-							>
-								<Textarea
-									id="tr-llms-dev-approach"
-									value={settings.development_approach || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'development_approach',
-											e.target.value
-										)
-									}
-									placeholder={__(
-										'e.g., Agile development, WordPress coding standards, responsive design…',
-										'thinkrank'
-									)}
-									rows={3}
-									disabled={disabled}
-								/>
-							</FormField>
-							<FormField
-								id="tr-llms-setup"
-								label={__('Setup Instructions', 'thinkrank')}
-								description={__(
-									'Instructions for setting up or working with the project',
-									'thinkrank'
-								)}
-								disabled={disabled}
-								className="tr-pt-6"
-							>
-								<Textarea
-									id="tr-llms-setup"
-									value={settings.setup_instructions || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'setup_instructions',
-											e.target.value
-										)
-									}
-									placeholder={__(
-										'Provide setup instructions for developers or users…',
-										'thinkrank'
-									)}
-									rows={3}
-									disabled={disabled}
-								/>
-							</FormField>
-						</Container>
-					</Card>
-
-					{/* ── LLMs.txt Structured Content ───────────────────────── */}
-					<Card padding={false}>
-						<SectionHeader
-							title={__(
-								'LLMs.txt Structured Content',
-								'thinkrank'
-							)}
-							description={__(
-								'Control structured sections of your LLMs.txt file. Format: [Link Title](URL): Description',
-								'thinkrank'
-							)}
-						/>
-						<Container
-							direction="column"
-							gap={6}
-							className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
-						>
-							<FormField
-								id="tr-llms-doc-links"
-								label={__('Documentation Links', 'thinkrank')}
-								description={__(
-									'Links to documentation, guides, and important pages. Format: [Title](URL): Description',
-									'thinkrank'
-								)}
-								disabled={disabled}
-							>
-								<Textarea
-									id="tr-llms-doc-links"
-									value={settings.documentation_links || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'documentation_links',
-											e.target.value
-										)
-									}
-									placeholder={
-										'- [Getting Started Guide](https://yoursite.com/guide): Complete setup guide\n- [API Documentation](https://yoursite.com/api): REST API reference'
-									}
-									rows={4}
-									disabled={disabled}
-								/>
-							</FormField>
-							<FormField
-								id="tr-llms-tech-links"
-								label={__('Technical Links', 'thinkrank')}
-								description={__(
-									'Links to technical resources, code repositories, and development info',
-									'thinkrank'
-								)}
-								disabled={disabled}
-								className="tr-pt-6"
-							>
-								<Textarea
-									id="tr-llms-tech-links"
-									value={settings.technical_links || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'technical_links',
-											e.target.value
-										)
-									}
-									placeholder={
-										'- [GitHub Repository](https://github.com/user/repo): Source code and issues\n- [Technical Specs](https://yoursite.com/specs): Architecture details'
-									}
-									rows={3}
-									disabled={disabled}
-								/>
-							</FormField>
-							<FormField
-								id="tr-llms-opt-links"
-								label={__('Optional Links', 'thinkrank')}
-								description={__(
-									'Secondary resources that can be skipped for shorter context',
-									'thinkrank'
-								)}
-								disabled={disabled}
-								className="tr-pt-6"
-							>
-								<Textarea
-									id="tr-llms-opt-links"
-									value={settings.optional_links || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'optional_links',
-											e.target.value
-										)
-									}
-									placeholder={
-										'- [Blog Posts](https://yoursite.com/blog): Latest updates and insights\n- [Community Forum](https://yoursite.com/forum): User discussions'
-									}
-									rows={3}
-									disabled={disabled}
-								/>
-							</FormField>
-							<FormField
-								id="tr-llms-custom"
-								label={__('Custom Sections', 'thinkrank')}
-								description={__(
-									'Additional custom sections in markdown format',
-									'thinkrank'
-								)}
-								disabled={disabled}
-								className="tr-pt-6"
-							>
-								<Textarea
-									id="tr-llms-custom"
-									value={settings.custom_sections || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'custom_sections',
-											e.target.value
-										)
-									}
-									placeholder={
-										'## Examples\n\n- [Sample Project](https://yoursite.com/example): Working example\n\n## Resources\n\n- [External Tool](https://example.com): Useful external resource'
-									}
-									rows={5}
-									disabled={disabled}
-								/>
-							</FormField>
-						</Container>
-					</Card>
-
-					{/* ── AI Context ────────────────────────────────────────── */}
-					<Card padding={false}>
-						<SectionHeader
-							title={__('AI Context (Internal Use)', 'thinkrank')}
-							description={__(
-								'This context helps AI optimization but is not included in the public LLMs.txt file',
-								'thinkrank'
-							)}
-						/>
-						<Container
-							direction="column"
-							gap={6}
-							className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
-						>
-							<FormField
-								id="tr-llms-ai-context"
-								label={__('Additional AI Context', 'thinkrank')}
-								description={__(
-									'Custom context information for AI assistants',
-									'thinkrank'
-								)}
-								disabled={disabled}
-							>
-								<Textarea
-									id="tr-llms-ai-context"
-									value={settings.ai_context_custom || ''}
-									onChange={(e) =>
-										handleSettingChange(
-											'ai_context_custom',
-											e.target.value
-										)
-									}
-									placeholder={__(
-										'Provide specific context that would help AI assistants better understand your website…',
-										'thinkrank'
-									)}
-									rows={3}
-									disabled={disabled}
-								/>
-							</FormField>
-							<FormField
-								id="tr-llms-delivery-mode"
-								label={__('Delivery Method', 'thinkrank')}
-								description={__(
-									'How /llms.txt reaches visitors. A static file is answered by the web server, which on Nginx sends no character-set and garbles accented characters and curly quotes. "Served by WordPress" keeps the document in WordPress and always responds as UTF-8. Automatic prefers a static file on Apache/LiteSpeed, checks what the published file is really served with, and moves to WordPress delivery if the character-set is missing.',
-									'thinkrank'
-								)}
-								disabled={disabled}
-							>
-								<Select
-									id="tr-llms-delivery-mode"
-									value={settings.delivery_mode || 'auto'}
-									options={DELIVERY_MODE_OPTIONS}
-									onChange={(e) =>
-										handleSettingChange(
-											'delivery_mode',
-											e.target.value
-										)
-									}
-									disabled={disabled}
-								/>
-							</FormField>
-							<div className="tr-pt-6">
-								<Toggle
-									id="llms-auto-generate"
-									label={__('Auto-generate', 'thinkrank')}
-									description={__(
-										'Automatically regenerate llms.txt when settings change',
-										'thinkrank'
-									)}
-									checked={settings.auto_generate ?? false}
-									onChange={(value) =>
-										handleSettingChange(
-											'auto_generate',
-											value
-										)
-									}
-									disabled={disabled}
-								/>
-							</div>
-						</Container>
-					</Card>
-
-					{/* ── File Status ───────────────────────────────────────── */}
-					<Card padding={false}>
-						<div className="tr-px-5 tr-py-4 tr-border-b tr-border-secondary">
-							<div className="tr-flex tr-items-center tr-gap-2">
-								<span className="tr-text-tertiary">
-									<IconFileText />
+			<Card padding={false}>
+				<SectionHeader
+					title={__('LLMs.txt Management', 'thinkrank')}
+					description={__(
+						'A plain-text guide to your site at /llms.txt, written for AI assistants and answer engines.',
+						'thinkrank'
+					)}
+					trailing={
+						<div className="tr-flex tr-flex-wrap tr-items-center tr-justify-end tr-gap-3">
+							{isTogglingSwitch && (
+								<span className="tr-text-xs tr-text-tertiary">
+									{__('Saving…', 'thinkrank')}
 								</span>
-								<h3 className="tr-text-sm tr-font-semibold tr-text-primary tr-m-0">
-									{__('Publish Status', 'thinkrank')}
-								</h3>
-							</div>
+							)}
+							<Toggle
+								label={__('Enable LLMs.txt', 'thinkrank')}
+								checked={!!settings.enabled}
+								disabled={isTogglingSwitch}
+								onChange={(value) =>
+									updateSwitch(
+										{ enabled: value },
+										value
+											? __('LLMs.txt is on.', 'thinkrank')
+											: __(
+													'LLMs.txt is off.',
+													'thinkrank'
+												)
+									)
+								}
+							/>
+							{getOptimizationButtonConfig()}
 						</div>
-						<div className="tr-p-5 tr-flex tr-flex-col tr-gap-3">
-							<div className="tr-flex tr-items-center tr-gap-2">
-								<span className="tr-text-sm tr-font-medium tr-text-secondary">
-									{__('Status:', 'thinkrank')}
-								</span>
-								{fileStatus.published ? (
-									<span className="tr-text-xs tr-font-semibold tr-px-2 tr-py-0.5 tr-rounded-full tr-bg-green-100 tr-text-green-700">
-										{__('Generated', 'thinkrank')}
-									</span>
-								) : (
-									<span className="tr-text-xs tr-font-semibold tr-px-2 tr-py-0.5 tr-rounded-full tr-bg-yellow-100 tr-text-yellow-700">
-										{__('Not Generated', 'thinkrank')}
-									</span>
+					}
+				/>
+
+				<div className="tr-p-6 tr-flex tr-flex-col tr-gap-4">
+					{disabled && (
+						<Alert variant="warning">
+							{__(
+								'LLMs.txt generation is disabled. Enable to configure website information and generate AI-friendly documentation.',
+								'thinkrank'
+							)}
+						</Alert>
+					)}
+
+					{notice && (
+						<Alert
+							variant={
+								['error', 'success', 'warning'].includes(
+									notice.status
+								)
+									? notice.status
+									: 'info'
+							}
+							onDismiss={() => setNotice(null)}
+						>
+							{notice.message}
+						</Alert>
+					)}
+
+					<Container direction="column" gap={4}>
+						{/* ── Website Information ───────────────────────────────── */}
+						<Card padding={false}>
+							<SectionHeader
+								title={__('Website Information', 'thinkrank')}
+								description={__(
+									'Core details used to generate your LLMs.txt file',
+									'thinkrank'
 								)}
-							</div>
-							<div className="tr-flex tr-items-center tr-gap-2">
-								<span className="tr-text-sm tr-font-medium tr-text-secondary">
-									{__('Delivery:', 'thinkrank')}
-								</span>
-								<span className="tr-text-sm tr-text-tertiary">
-									{fileStatus.delivery_mode === 'dynamic'
-										? __(
-												'Served by WordPress as UTF-8',
-												'thinkrank'
+							/>
+							<Container
+								direction="column"
+								gap={6}
+								className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
+							>
+								<FormField
+									id="tr-llms-site-name"
+									label={__('Website Title', 'thinkrank')}
+									description={__(
+										'The name of your website as it will appear in the LLMs.txt file',
+										'thinkrank'
+									)}
+									disabled={disabled}
+								>
+									<Input
+										id="tr-llms-site-name"
+										value={settings.site_name || ''}
+										onChange={(e) =>
+											handleSettingChange(
+												'site_name',
+												e.target.value
 											)
-										: __(
-												'Static file in the site root',
-												'thinkrank'
-											)}
-								</span>
-							</div>
-							{fileStatus.published && (
-								<>
-									<div className="tr-flex tr-items-center tr-gap-2">
-										<span className="tr-text-sm tr-font-medium tr-text-secondary">
-											{__('Last Modified:', 'thinkrank')}
-										</span>
-										<span className="tr-text-sm tr-text-tertiary">
-											{fileStatus.last_modified
-												? new Date(
-														fileStatus.last_modified *
-															1000
-													).toLocaleString()
-												: __('Unknown', 'thinkrank')}
-										</span>
-									</div>
-									<div className="tr-flex tr-items-center tr-gap-2">
-										<span className="tr-text-sm tr-font-medium tr-text-secondary">
-											{__('Size:', 'thinkrank')}
-										</span>
-										<span className="tr-text-sm tr-text-tertiary">
-											{fileStatus.file_size
-												? `${Math.round((fileStatus.file_size / 1024) * 100) / 100} KB`
-												: __('Unknown', 'thinkrank')}
-										</span>
-									</div>
-									<a
-										href={fileStatus.file_url}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="tr-inline-flex tr-items-center tr-gap-1.5 tr-text-sm tr-text-blue-600 hover:tr-text-blue-800 tr-no-underline"
-									>
-										<IconExternalLink />
-										{__('View LLMs.txt', 'thinkrank')}
-									</a>
-								</>
-							)}
-							{fileStatus.delivery_warning && (
-								<div className="tr-flex tr-items-start tr-gap-2 tr-p-3 tr-bg-yellow-50 tr-border tr-border-yellow-200 tr-rounded-lg tr-text-sm tr-text-yellow-800">
-									<span className="tr-shrink-0">⚠</span>
-									<span>{fileStatus.delivery_warning}</span>
+										}
+										placeholder={__(
+											'Your Website',
+											'thinkrank'
+										)}
+										disabled={disabled}
+									/>
+								</FormField>
+								<FormField
+									id="tr-llms-desc"
+									label={__(
+										'Website Description *',
+										'thinkrank'
+									)}
+									description={__(
+										'Comprehensive description of your website and its purpose (required)',
+										'thinkrank'
+									)}
+									disabled={disabled}
+									className="tr-pt-6"
+								>
+									<Textarea
+										id="tr-llms-desc"
+										value={
+											settings.website_description || ''
+										}
+										onChange={(e) =>
+											handleSettingChange(
+												'website_description',
+												e.target.value
+											)
+										}
+										placeholder={__(
+											'Describe what your website does, its main purpose, and key objectives…',
+											'thinkrank'
+										)}
+										rows={4}
+										disabled={disabled}
+									/>
+								</FormField>
+								<FormField
+									id="tr-llms-features"
+									label={__('Key Features *', 'thinkrank')}
+									description={__(
+										'Main features and functionality of your website (required). One feature per line: a comma stays part of a feature, it does not start a new one.',
+										'thinkrank'
+									)}
+									disabled={disabled}
+									className="tr-pt-6"
+								>
+									<Textarea
+										id="tr-llms-features"
+										value={settings.key_features || ''}
+										onChange={(e) =>
+											handleSettingChange(
+												'key_features',
+												e.target.value
+											)
+										}
+										placeholder={__(
+											'One feature per line, e.g. Collect reviews from Trustpilot, Google and Etsy',
+											'thinkrank'
+										)}
+										rows={3}
+										disabled={disabled}
+									/>
+								</FormField>
+							</Container>
+						</Card>
+
+						{/* ── Business Details ──────────────────────────────────── */}
+						<Card padding={false}>
+							<SectionHeader
+								title={__('Business Details', 'thinkrank')}
+								description={__(
+									'Audience and business type details.',
+									'thinkrank'
+								)}
+							/>
+							<Container
+								direction="column"
+								gap={6}
+								className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
+							>
+								<FormField
+									id="tr-llms-audience"
+									label={__('Target Audience *', 'thinkrank')}
+									description={__(
+										'Primary audience for your website (required)',
+										'thinkrank'
+									)}
+									disabled={disabled}
+								>
+									<Select
+										id="tr-llms-audience"
+										value={
+											settings.target_audience ||
+											'general'
+										}
+										options={TARGET_AUDIENCE_OPTIONS}
+										onChange={(e) =>
+											handleSettingChange(
+												'target_audience',
+												e.target.value
+											)
+										}
+										disabled={disabled}
+									/>
+								</FormField>
+								<FormField
+									id="tr-llms-biz-type"
+									label={__('Business Type', 'thinkrank')}
+									description={__(
+										'Type of website or business',
+										'thinkrank'
+									)}
+									disabled={disabled}
+									className="tr-pt-6"
+								>
+									<Select
+										id="tr-llms-biz-type"
+										value={
+											settings.business_type || 'website'
+										}
+										options={BUSINESS_TYPE_OPTIONS}
+										onChange={(e) =>
+											handleSettingChange(
+												'business_type',
+												e.target.value
+											)
+										}
+										disabled={disabled}
+									/>
+								</FormField>
+							</Container>
+						</Card>
+
+						{/* ── Technical Information ─────────────────────────────── */}
+						<Card padding={false}>
+							<SectionHeader
+								title={__('Technical Information', 'thinkrank')}
+								description={__(
+									'Stack, methodology, and setup details.',
+									'thinkrank'
+								)}
+							/>
+							<Container
+								direction="column"
+								gap={6}
+								className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
+							>
+								<FormField
+									id="tr-llms-stack"
+									label={__('Technical Stack', 'thinkrank')}
+									description={__(
+										'Technologies and frameworks used',
+										'thinkrank'
+									)}
+									disabled={disabled}
+								>
+									<Textarea
+										id="tr-llms-stack"
+										value={settings.technical_stack || ''}
+										onChange={(e) =>
+											handleSettingChange(
+												'technical_stack',
+												e.target.value
+											)
+										}
+										placeholder={__(
+											'e.g., WordPress, PHP, JavaScript, MySQL, React…',
+											'thinkrank'
+										)}
+										rows={2}
+										disabled={disabled}
+									/>
+								</FormField>
+								<FormField
+									id="tr-llms-dev-approach"
+									label={__(
+										'Development Approach',
+										'thinkrank'
+									)}
+									description={__(
+										'Development methodology and practices',
+										'thinkrank'
+									)}
+									disabled={disabled}
+									className="tr-pt-6"
+								>
+									<Textarea
+										id="tr-llms-dev-approach"
+										value={
+											settings.development_approach || ''
+										}
+										onChange={(e) =>
+											handleSettingChange(
+												'development_approach',
+												e.target.value
+											)
+										}
+										placeholder={__(
+											'e.g., Agile development, WordPress coding standards, responsive design…',
+											'thinkrank'
+										)}
+										rows={3}
+										disabled={disabled}
+									/>
+								</FormField>
+								<FormField
+									id="tr-llms-setup"
+									label={__(
+										'Setup Instructions',
+										'thinkrank'
+									)}
+									description={__(
+										'Instructions for setting up or working with the project',
+										'thinkrank'
+									)}
+									disabled={disabled}
+									className="tr-pt-6"
+								>
+									<Textarea
+										id="tr-llms-setup"
+										value={
+											settings.setup_instructions || ''
+										}
+										onChange={(e) =>
+											handleSettingChange(
+												'setup_instructions',
+												e.target.value
+											)
+										}
+										placeholder={__(
+											'Provide setup instructions for developers or users…',
+											'thinkrank'
+										)}
+										rows={3}
+										disabled={disabled}
+									/>
+								</FormField>
+							</Container>
+						</Card>
+
+						{/* ── LLMs.txt Structured Content ───────────────────────── */}
+						<Card padding={false}>
+							<SectionHeader
+								title={__(
+									'LLMs.txt Structured Content',
+									'thinkrank'
+								)}
+								description={__(
+									'Control structured sections of your LLMs.txt file. Format: [Link Title](URL): Description',
+									'thinkrank'
+								)}
+							/>
+							<Container
+								direction="column"
+								gap={6}
+								className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
+							>
+								<FormField
+									id="tr-llms-doc-links"
+									label={__(
+										'Documentation Links',
+										'thinkrank'
+									)}
+									description={__(
+										'Links to documentation, guides, and important pages. Format: [Title](URL): Description',
+										'thinkrank'
+									)}
+									disabled={disabled}
+								>
+									<Textarea
+										id="tr-llms-doc-links"
+										value={
+											settings.documentation_links || ''
+										}
+										onChange={(e) =>
+											handleSettingChange(
+												'documentation_links',
+												e.target.value
+											)
+										}
+										placeholder={
+											'- [Getting Started Guide](https://yoursite.com/guide): Complete setup guide\n- [API Documentation](https://yoursite.com/api): REST API reference'
+										}
+										rows={4}
+										disabled={disabled}
+									/>
+								</FormField>
+								<FormField
+									id="tr-llms-tech-links"
+									label={__('Technical Links', 'thinkrank')}
+									description={__(
+										'Links to technical resources, code repositories, and development info',
+										'thinkrank'
+									)}
+									disabled={disabled}
+									className="tr-pt-6"
+								>
+									<Textarea
+										id="tr-llms-tech-links"
+										value={settings.technical_links || ''}
+										onChange={(e) =>
+											handleSettingChange(
+												'technical_links',
+												e.target.value
+											)
+										}
+										placeholder={
+											'- [GitHub Repository](https://github.com/user/repo): Source code and issues\n- [Technical Specs](https://yoursite.com/specs): Architecture details'
+										}
+										rows={3}
+										disabled={disabled}
+									/>
+								</FormField>
+								<FormField
+									id="tr-llms-opt-links"
+									label={__('Optional Links', 'thinkrank')}
+									description={__(
+										'Secondary resources that can be skipped for shorter context',
+										'thinkrank'
+									)}
+									disabled={disabled}
+									className="tr-pt-6"
+								>
+									<Textarea
+										id="tr-llms-opt-links"
+										value={settings.optional_links || ''}
+										onChange={(e) =>
+											handleSettingChange(
+												'optional_links',
+												e.target.value
+											)
+										}
+										placeholder={
+											'- [Blog Posts](https://yoursite.com/blog): Latest updates and insights\n- [Community Forum](https://yoursite.com/forum): User discussions'
+										}
+										rows={3}
+										disabled={disabled}
+									/>
+								</FormField>
+								<FormField
+									id="tr-llms-custom"
+									label={__('Custom Sections', 'thinkrank')}
+									description={__(
+										'Additional custom sections in markdown format',
+										'thinkrank'
+									)}
+									disabled={disabled}
+									className="tr-pt-6"
+								>
+									<Textarea
+										id="tr-llms-custom"
+										value={settings.custom_sections || ''}
+										onChange={(e) =>
+											handleSettingChange(
+												'custom_sections',
+												e.target.value
+											)
+										}
+										placeholder={
+											'## Examples\n\n- [Sample Project](https://yoursite.com/example): Working example\n\n## Resources\n\n- [External Tool](https://example.com): Useful external resource'
+										}
+										rows={5}
+										disabled={disabled}
+									/>
+								</FormField>
+							</Container>
+						</Card>
+
+						{/* ── AI Context ────────────────────────────────────────── */}
+						<Card padding={false}>
+							<SectionHeader
+								title={__(
+									'AI Context (Internal Use)',
+									'thinkrank'
+								)}
+								description={__(
+									'This context helps AI optimization but is not included in the public LLMs.txt file',
+									'thinkrank'
+								)}
+							/>
+							<Container
+								direction="column"
+								gap={6}
+								className="tr-px-6 tr-py-6 tr-divide-y tr-divide-line-2"
+							>
+								<FormField
+									id="tr-llms-ai-context"
+									label={__(
+										'Additional AI Context',
+										'thinkrank'
+									)}
+									description={__(
+										'Custom context information for AI assistants',
+										'thinkrank'
+									)}
+									disabled={disabled}
+								>
+									<Textarea
+										id="tr-llms-ai-context"
+										value={settings.ai_context_custom || ''}
+										onChange={(e) =>
+											handleSettingChange(
+												'ai_context_custom',
+												e.target.value
+											)
+										}
+										placeholder={__(
+											'Provide specific context that would help AI assistants better understand your website…',
+											'thinkrank'
+										)}
+										rows={3}
+										disabled={disabled}
+									/>
+								</FormField>
+								<FormField
+									id="tr-llms-delivery-mode"
+									label={__('Delivery Method', 'thinkrank')}
+									description={__(
+										'How /llms.txt reaches visitors. A static file is answered by the web server, which on Nginx sends no character-set and garbles accented characters and curly quotes. "Served by WordPress" keeps the document in WordPress and always responds as UTF-8. Automatic prefers a static file on Apache/LiteSpeed, checks what the published file is really served with, and moves to WordPress delivery if the character-set is missing.',
+										'thinkrank'
+									)}
+									disabled={disabled}
+								>
+									<Select
+										id="tr-llms-delivery-mode"
+										value={settings.delivery_mode || 'auto'}
+										options={DELIVERY_MODE_OPTIONS}
+										onChange={(e) =>
+											handleSettingChange(
+												'delivery_mode',
+												e.target.value
+											)
+										}
+										disabled={disabled}
+									/>
+								</FormField>
+								<div className="tr-pt-6">
+									<Toggle
+										id="llms-auto-generate"
+										label={__('Auto-generate', 'thinkrank')}
+										description={__(
+											'Automatically regenerate llms.txt when settings change',
+											'thinkrank'
+										)}
+										checked={
+											settings.auto_generate ?? false
+										}
+										onChange={(value) =>
+											updateSwitch(
+												{ auto_generate: value },
+												value
+													? __(
+															'Auto-generate is on.',
+															'thinkrank'
+														)
+													: __(
+															'Auto-generate is off.',
+															'thinkrank'
+														)
+											)
+										}
+										disabled={disabled || isTogglingSwitch}
+									/>
 								</div>
-							)}
-							{!fileStatus.writable &&
-								fileStatus.delivery_mode !== 'dynamic' && (
-									<div className="tr-flex tr-items-start tr-gap-2 tr-p-3 tr-bg-yellow-50 tr-border tr-border-yellow-200 tr-rounded-lg tr-text-sm tr-text-yellow-800">
-										<span className="tr-shrink-0">⚠</span>
-										<span>
+							</Container>
+						</Card>
+
+						{/* ── File Status ───────────────────────────────────────── */}
+						<Card padding={false}>
+							<div className="tr-px-5 tr-py-4 tr-border-b tr-border-secondary">
+								<div className="tr-flex tr-items-center tr-gap-2">
+									<span className="tr-text-tertiary">
+										<IconFileText />
+									</span>
+									<h3 className="tr-text-sm tr-font-semibold tr-text-primary tr-m-0">
+										{__('Publish Status', 'thinkrank')}
+									</h3>
+								</div>
+							</div>
+							<div className="tr-p-5 tr-flex tr-flex-col tr-gap-3">
+								<div className="tr-flex tr-items-center tr-gap-2">
+									<span className="tr-text-sm tr-font-medium tr-text-secondary">
+										{__('Status:', 'thinkrank')}
+									</span>
+									{fileStatus.published ? (
+										<Badge variant="good">
+											{__('Generated', 'thinkrank')}
+										</Badge>
+									) : (
+										<Badge variant="warning">
+											{__('Not Generated', 'thinkrank')}
+										</Badge>
+									)}
+								</div>
+								<div className="tr-flex tr-items-center tr-gap-2">
+									<span className="tr-text-sm tr-font-medium tr-text-secondary">
+										{__('Delivery:', 'thinkrank')}
+									</span>
+									<span className="tr-text-sm tr-text-tertiary">
+										{fileStatus.delivery_mode === 'dynamic'
+											? __(
+													'Served by WordPress as UTF-8',
+													'thinkrank'
+												)
+											: __(
+													'Static file in the site root',
+													'thinkrank'
+												)}
+									</span>
+								</div>
+								{fileStatus.published && (
+									<>
+										<div className="tr-flex tr-items-center tr-gap-2">
+											<span className="tr-text-sm tr-font-medium tr-text-secondary">
+												{__(
+													'Last Modified:',
+													'thinkrank'
+												)}
+											</span>
+											<span className="tr-text-sm tr-text-tertiary">
+												{fileStatus.last_modified
+													? new Date(
+															fileStatus.last_modified *
+																1000
+														).toLocaleString()
+													: __(
+															'Unknown',
+															'thinkrank'
+														)}
+											</span>
+										</div>
+										<div className="tr-flex tr-items-center tr-gap-2">
+											<span className="tr-text-sm tr-font-medium tr-text-secondary">
+												{__('Size:', 'thinkrank')}
+											</span>
+											<span className="tr-text-sm tr-text-tertiary">
+												{fileStatus.file_size
+													? `${Math.round((fileStatus.file_size / 1024) * 100) / 100} KB`
+													: __(
+															'Unknown',
+															'thinkrank'
+														)}
+											</span>
+										</div>
+										<a
+											href={fileStatus.file_url}
+											target="_blank"
+											rel="noopener noreferrer"
+											className="tr-inline-flex tr-items-center tr-gap-1.5 tr-text-sm tr-text-brand tr-no-underline hover:tr-underline"
+										>
+											<IconExternalLink />
+											{__('View LLMs.txt', 'thinkrank')}
+										</a>
+									</>
+								)}
+								{fileStatus.delivery_warning && (
+									<Alert variant="warning">
+										{fileStatus.delivery_warning}
+									</Alert>
+								)}
+								{!fileStatus.writable &&
+									fileStatus.delivery_mode !== 'dynamic' && (
+										<Alert variant="warning">
 											{__(
 												'WordPress root directory is not writable, so no static llms.txt can be written. Set Delivery Method to "Served by WordPress" to publish without a file.',
 												'thinkrank'
 											)}
-										</span>
-									</div>
-								)}
-						</div>
-					</Card>
+										</Alert>
+									)}
+							</div>
+						</Card>
 
-					{/* LLMs.txt Validation Component */}
-					<LLMsTxtValidation
-						validationResults={validationResults}
-						isValidating={isValidating}
-						onValidate={validateLLMsTxt}
-						settings={settings}
-						fileStatus={fileStatus}
-					/>
+						{/* LLMs.txt Validation Component */}
+						<LLMsTxtValidation
+							validationResults={validationResults}
+							isValidating={isValidating}
+							onValidate={validateLLMsTxt}
+							settings={settings}
+							fileStatus={fileStatus}
+						/>
 
-					{/* Save Settings Button */}
-					<div className="tr-flex tr-items-center tr-justify-end tr-gap-3">
-						{hasChanges && (
-							<p className="tr-text-xs tr-text-tertiary tr-m-0">
-								{__('You have unsaved changes.', 'thinkrank')}
-							</p>
-						)}
-						<Button
-							variant="primary"
-							onClick={saveSettings}
-							loading={isSaving}
-							disabled={!hasChanges || isSaving}
-						>
-							{isSaving
-								? __('Saving…', 'thinkrank')
-								: __('Save Settings', 'thinkrank')}
-						</Button>
-					</div>
-				</Container>
-
-				{/* AI Optimization Results */}
-				{optimizationResults &&
-					optimizationResults.suggestions &&
-					optimizationResults.suggestions.length > 0 && (
-						<Card padding={false} className="tr-mt-4">
-							<div className="tr-px-5 tr-py-4 tr-border-b tr-border-secondary">
-								<div className="tr-flex tr-items-center tr-justify-between">
-									<h3 className="tr-text-sm tr-font-semibold tr-text-primary tr-m-0">
-										{__('AI Recommendations', 'thinkrank')}
-									</h3>
-									<ModelBadge
-										provider={optimizationResults.provider}
-										model={
-											optimizationResults.model ||
-											optimizationResults.ai_model
-										}
-									/>
-								</div>
-								<p className="tr-text-xs tr-text-tertiary tr-m-0 tr-mt-0.5">
+						{/* Save Settings Button */}
+						<div className="tr-flex tr-items-center tr-justify-end tr-gap-3">
+							{hasChanges && (
+								<p className="tr-text-xs tr-text-tertiary tr-m-0">
 									{__(
-										'Additional suggestions to enhance your website',
+										'You have unsaved changes.',
 										'thinkrank'
 									)}
 								</p>
-							</div>
-							<div className="tr-p-5">
-								<ul className="tr-flex tr-flex-col tr-gap-2 tr-m-0 tr-p-0 tr-list-none">
-									{optimizationResults.suggestions.map(
-										(suggestion, index) => (
-											<li
-												key={index}
-												className="tr-text-sm tr-text-secondary tr-p-3 tr-bg-blue-50 tr-rounded-lg tr-border tr-border-blue-100"
-											>
-												{suggestion}
-											</li>
-										)
-									)}
-								</ul>
-							</div>
-						</Card>
-					)}
-			</SettingsCard>
+							)}
+							<Button
+								variant="primary"
+								onClick={saveSettings}
+								loading={isSaving}
+								disabled={!hasChanges || isSaving}
+							>
+								{isSaving
+									? __('Saving…', 'thinkrank')
+									: __('Save Settings', 'thinkrank')}
+							</Button>
+						</div>
+					</Container>
+
+					{/* AI Optimization Results */}
+					{optimizationResults &&
+						optimizationResults.suggestions &&
+						optimizationResults.suggestions.length > 0 && (
+							<Card padding={false} className="tr-mt-4">
+								<div className="tr-px-5 tr-py-4 tr-border-b tr-border-secondary">
+									<div className="tr-flex tr-items-center tr-justify-between">
+										<h3 className="tr-text-sm tr-font-semibold tr-text-primary tr-m-0">
+											{__(
+												'AI Recommendations',
+												'thinkrank'
+											)}
+										</h3>
+										<ModelBadge
+											provider={
+												optimizationResults.provider
+											}
+											model={
+												optimizationResults.model ||
+												optimizationResults.ai_model
+											}
+										/>
+									</div>
+									<p className="tr-text-xs tr-text-tertiary tr-m-0 tr-mt-0.5">
+										{__(
+											'Additional suggestions to enhance your website',
+											'thinkrank'
+										)}
+									</p>
+								</div>
+								<div className="tr-p-5">
+									<ul className="tr-flex tr-flex-col tr-gap-2 tr-m-0 tr-p-0 tr-list-none">
+										{optimizationResults.suggestions.map(
+											(suggestion, index) => (
+												<li
+													key={index}
+													className="tr-text-sm tr-text-secondary tr-p-3 tr-bg-brand-bg tr-rounded-lg tr-border tr-border-brand/20"
+												>
+													{suggestion}
+												</li>
+											)
+										)}
+									</ul>
+								</div>
+							</Card>
+						)}
+				</div>
+			</Card>
 
 			{/* Optimization History Section */}
 			{optimizationHistory.length > 0 && (
@@ -1510,7 +1536,7 @@ const LLMsAIIndexing = () => {
 								>
 									<div className="tr-flex tr-items-center tr-justify-between tr-mb-3">
 										<div className="tr-flex tr-items-center tr-gap-3">
-											<span className="tr-text-sm tr-font-medium tr-text-blue-700">
+											<span className="tr-text-sm tr-font-medium tr-text-brand">
 												{result.formatted_date}
 											</span>
 											<ModelBadge
@@ -1519,11 +1545,13 @@ const LLMsAIIndexing = () => {
 											/>
 										</div>
 										{result.score > 0 && (
-											<span
-												className={`tr-text-xs tr-font-semibold tr-px-2 tr-py-0.5 tr-rounded-full ${result.score >= 80 ? 'tr-bg-green-100 tr-text-green-700' : result.score >= 60 ? 'tr-bg-yellow-100 tr-text-yellow-700' : 'tr-bg-red-100 tr-text-red-700'}`}
+											<Badge
+												variant={scoreVariant(
+													result.score
+												)}
 											>
 												{result.score}/100
-											</span>
+											</Badge>
 										)}
 									</div>
 									{result.suggestions &&

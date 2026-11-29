@@ -49,6 +49,8 @@ return [
         'thinkrank_regenerate_sitemap',
         'thinkrank_regenerate_sitemap_settings',
         'thinkrank_ai_traffic_prune',
+        // Fills a client-side upload whose resized images never arrived (#1626).
+        'thinkrank_fill_after_client_sizes',
         // Drains AI Insights buckets no later hit flushed (#1585).
         'thinkrank_ai_traffic_flush',
         'thinkrank_timeline_prune',
@@ -124,6 +126,7 @@ return [
         'thinkrank_schema',
         'thinkrank_traffic',
         'thinkrank_ai_beacon',
+        'thinkrank_attachments',
     ],
 
     /*

@@ -220,6 +220,19 @@ class Site_Identity_Endpoint extends WP_REST_Controller {
             ]
         );
 
+        // Noindexed pages robots.txt stops search engines crawling (#1735).
+        register_rest_route(
+            $this->namespace,
+            '/' . $this->rest_base . '/robots/noindex-conflicts',
+            [
+                [
+                    'methods' => 'GET',
+                    'callback' => [$this, 'get_robots_noindex_conflicts'],
+                    'permission_callback' => [$this, 'check_permissions']
+                ]
+            ]
+        );
+
         // Site identity optimization (rule-based)
         register_rest_route(
             $this->namespace,
@@ -541,6 +554,30 @@ class Site_Identity_Endpoint extends WP_REST_Controller {
             ],
             'message' => 'Breadcrumb types retrieved successfully'
         ], 200);
+    }
+
+    /**
+     * List the noindexed pages that the served robots.txt blocks.
+     *
+     * A crawler that may not fetch a page never reads its noindex, so the
+     * page can still be listed in search results without a description.
+     *
+     * @since 2.24.1
+     *
+     * @return WP_REST_Response
+     */
+    public function get_robots_noindex_conflicts(): WP_REST_Response {
+        try {
+            return new WP_REST_Response([
+                'success' => true,
+                'data' => (new \ThinkRank\SEO\Robots_Noindex_Conflicts())->find(),
+            ], 200);
+        } catch (\Throwable $e) {
+            return new WP_REST_Response([
+                'success' => false,
+                'error' => $e->getMessage(),
+            ], 500);
+        }
     }
 
     /**

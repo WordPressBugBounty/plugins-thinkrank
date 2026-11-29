@@ -495,6 +495,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-left-full{
   left: 100%;
 }
+.tr-root .tr-right-0{
+  right: 0px;
+}
 .tr-root .tr-right-1{
   right: 0.25rem;
 }
@@ -840,6 +843,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-min-h-\[2\.5rem\]{
   min-height: 2.5rem;
 }
+.tr-root .tr-min-h-\[200px\]{
+  min-height: 200px;
+}
 .tr-root .tr-min-h-screen{
   min-height: 100vh;
 }
@@ -890,9 +896,6 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 }
 .tr-root .tr-w-32{
   width: 8rem;
-}
-.tr-root .tr-w-36{
-  width: 9rem;
 }
 .tr-root .tr-w-4{
   width: 1rem;
@@ -972,6 +975,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-w-\[36\%\]{
   width: 36%;
 }
+.tr-root .tr-w-auto{
+  width: auto;
+}
 .tr-root .tr-w-full{
   width: 100%;
 }
@@ -998,6 +1004,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 }
 .tr-root .tr-min-w-\[16px\]{
   min-width: 16px;
+}
+.tr-root .tr-min-w-\[16rem\]{
+  min-width: 16rem;
 }
 .tr-root .tr-min-w-\[170px\]{
   min-width: 170px;
@@ -1026,6 +1035,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-min-w-\[9rem\]{
   min-width: 9rem;
 }
+.tr-root .tr-min-w-max{
+  min-width: max-content;
+}
 .tr-root .tr-max-w-2xl{
   max-width: 42rem;
 }
@@ -1040,6 +1052,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 }
 .tr-root .tr-max-w-\[480px\]{
   max-width: 480px;
+}
+.tr-root .tr-max-w-\[80px\]{
+  max-width: 80px;
 }
 .tr-root .tr-max-w-full{
   max-width: 100%;
@@ -1187,6 +1202,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-grid-cols-\[1\.75rem_1fr\]{
   grid-template-columns: 1.75rem 1fr;
 }
+.tr-root .tr-grid-cols-\[140px_minmax\(0\,1fr\)_190px_96px\]{
+  grid-template-columns: 140px minmax(0,1fr) 190px 96px;
+}
 .tr-root .tr-grid-cols-\[64px_20px_1fr\]{
   grid-template-columns: 64px 20px 1fr;
 }
@@ -1307,6 +1325,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-gap-x-8{
   column-gap: 2rem;
 }
+.tr-root .tr-gap-y-0\.5{
+  row-gap: 0.125rem;
+}
 .tr-root .tr-gap-y-1{
   row-gap: 0.25rem;
 }
@@ -1390,6 +1411,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-rounded-md{
   border-radius: 8px;
 }
+.tr-root .tr-rounded-none{
+  border-radius: 0px;
+}
 .tr-root .tr-rounded-sm{
   border-radius: 4px;
 }
@@ -1450,10 +1474,6 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
   --tw-border-opacity: 1;
   border-color: rgb(253 230 138 / var(--tw-border-opacity, 1));
 }
-.tr-root .tr-border-blue-100{
-  --tw-border-opacity: 1;
-  border-color: rgb(219 234 254 / var(--tw-border-opacity, 1));
-}
 .tr-root .tr-border-blue-200{
   --tw-border-opacity: 1;
   border-color: rgb(191 219 254 / var(--tw-border-opacity, 1));
@@ -1461,6 +1481,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-border-brand{
   --tw-border-opacity: 1;
   border-color: rgb(68 81 255 / var(--tw-border-opacity, 1));
+}
+.tr-root .tr-border-brand\/20{
+  border-color: rgb(68 81 255 / 0.2);
 }
 .tr-root .tr-border-brand\/30{
   border-color: rgb(68 81 255 / 0.3);
@@ -1537,10 +1560,6 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-border-white{
   --tw-border-opacity: 1;
   border-color: rgb(255 255 255 / var(--tw-border-opacity, 1));
-}
-.tr-root .tr-border-yellow-200{
-  --tw-border-opacity: 1;
-  border-color: rgb(254 240 138 / var(--tw-border-opacity, 1));
 }
 .tr-root .tr-border-b-\[\#E5E7EB\]{
   --tw-border-opacity: 1;
@@ -1651,10 +1670,6 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
   --tw-bg-opacity: 1;
   background-color: rgb(249 250 251 / var(--tw-bg-opacity, 1));
 }
-.tr-root .tr-bg-green-100{
-  --tw-bg-opacity: 1;
-  background-color: rgb(220 252 231 / var(--tw-bg-opacity, 1));
-}
 .tr-root .tr-bg-ink-1{
   --tw-bg-opacity: 1;
   background-color: rgb(29 29 29 / var(--tw-bg-opacity, 1));
@@ -1705,10 +1720,6 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
   --tw-bg-opacity: 1;
   background-color: rgb(253 242 248 / var(--tw-bg-opacity, 1));
 }
-.tr-root .tr-bg-red-100{
-  --tw-bg-opacity: 1;
-  background-color: rgb(254 226 226 / var(--tw-bg-opacity, 1));
-}
 .tr-root .tr-bg-slate-50{
   --tw-bg-opacity: 1;
   background-color: rgb(248 250 252 / var(--tw-bg-opacity, 1));
@@ -1752,19 +1763,17 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-bg-white\/25{
   background-color: rgb(255 255 255 / 0.25);
 }
+.tr-root .tr-bg-white\/30{
+  background-color: rgb(255 255 255 / 0.3);
+}
 .tr-root .tr-bg-white\/5{
   background-color: rgb(255 255 255 / 0.05);
 }
+.tr-root .tr-bg-white\/60{
+  background-color: rgb(255 255 255 / 0.6);
+}
 .tr-root .tr-bg-white\/90{
   background-color: rgb(255 255 255 / 0.9);
-}
-.tr-root .tr-bg-yellow-100{
-  --tw-bg-opacity: 1;
-  background-color: rgb(254 249 195 / var(--tw-bg-opacity, 1));
-}
-.tr-root .tr-bg-yellow-50{
-  --tw-bg-opacity: 1;
-  background-color: rgb(254 252 232 / var(--tw-bg-opacity, 1));
 }
 .tr-root .tr-bg-\[linear-gradient\(90deg\,\#4c4cff_58\%\,\#3535b0_118\%\)\]{
   background-image: linear-gradient(90deg,#4c4cff 58%,#3535b0 118%);
@@ -1975,6 +1984,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-pl-9{
   padding-left: 2.25rem;
 }
+.tr-root .tr-pr-1{
+  padding-right: 0.25rem;
+}
 .tr-root .tr-pr-1\.5{
   padding-right: 0.375rem;
 }
@@ -1992,6 +2004,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 }
 .tr-root .tr-pr-3{
   padding-right: 0.75rem;
+}
+.tr-root .tr-pr-4{
+  padding-right: 1rem;
 }
 .tr-root .tr-pr-9{
   padding-right: 2.25rem;
@@ -2212,9 +2227,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
   --tw-text-opacity: 1;
   color: rgb(4 120 87 / var(--tw-text-opacity, 1));
 }
-.tr-root .tr-text-green-700{
+.tr-root .tr-text-line{
   --tw-text-opacity: 1;
-  color: rgb(21 128 61 / var(--tw-text-opacity, 1));
+  color: rgb(213 213 221 / var(--tw-text-opacity, 1));
 }
 .tr-root .tr-text-orange-700{
   --tw-text-opacity: 1;
@@ -2296,16 +2311,11 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-text-white\/70{
   color: rgb(255 255 255 / 0.7);
 }
-.tr-root .tr-text-yellow-700{
-  --tw-text-opacity: 1;
-  color: rgb(161 98 7 / var(--tw-text-opacity, 1));
-}
-.tr-root .tr-text-yellow-800{
-  --tw-text-opacity: 1;
-  color: rgb(133 77 14 / var(--tw-text-opacity, 1));
-}
 .tr-root .tr-underline{
   text-decoration-line: underline;
+}
+.tr-root .tr-line-through{
+  text-decoration-line: line-through;
 }
 .tr-root .tr-no-underline{
   text-decoration-line: none;
@@ -2349,6 +2359,11 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-shadow-md{
   --tw-shadow: 0 4px 6px -1px rgba(0,0,0,.10), 0 2px 4px -1px rgba(0,0,0,.06);
   --tw-shadow-colored: 0 4px 6px -1px var(--tw-shadow-color), 0 2px 4px -1px var(--tw-shadow-color);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+.tr-root .tr-shadow-none{
+  --tw-shadow: 0 0 #0000;
+  --tw-shadow-colored: 0 0 #0000;
   box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 .tr-root .tr-shadow-sm{
@@ -2681,6 +2696,17 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
   border-color: rgb(68 81 255 / var(--tw-border-opacity, 1));
 }
 
+.tr-root .focus-within\:tr-ring-2:focus-within{
+  --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
+  --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
+  box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
+}
+
+.tr-root .focus-within\:tr-ring-brand:focus-within{
+  --tw-ring-opacity: 1;
+  --tw-ring-color: rgb(68 81 255 / var(--tw-ring-opacity, 1));
+}
+
 .tr-root .hover\:tr-border-\[\#A9AEC0\]:hover{
   --tw-border-opacity: 1;
   border-color: rgb(169 174 192 / var(--tw-border-opacity, 1));
@@ -2731,6 +2757,10 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
   background-color: rgb(238 240 255 / var(--tw-bg-opacity, 1));
 }
 
+.tr-root .hover\:tr-bg-brand-bg\/30:hover{
+  background-color: rgb(238 240 255 / 0.3);
+}
+
 .tr-root .hover\:tr-bg-danger:hover{
   --tw-bg-opacity: 1;
   background-color: rgb(146 28 19 / var(--tw-bg-opacity, 1));
@@ -2766,11 +2796,6 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .hover\:tr-text-\[\#3641D9\]:hover{
   --tw-text-opacity: 1;
   color: rgb(54 65 217 / var(--tw-text-opacity, 1));
-}
-
-.tr-root .hover\:tr-text-blue-800:hover{
-  --tw-text-opacity: 1;
-  color: rgb(30 64 175 / var(--tw-text-opacity, 1));
 }
 
 .tr-root .hover\:tr-text-brand:hover{
@@ -2844,6 +2869,12 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .focus\:tr-bg-white:focus{
   --tw-bg-opacity: 1;
   background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
+}
+
+.tr-root .focus\:tr-shadow-none:focus{
+  --tw-shadow: 0 0 #0000;
+  --tw-shadow-colored: 0 0 #0000;
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 
 .tr-root .focus\:tr-outline-none:focus{
@@ -2953,6 +2984,10 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .disabled\:hover\:tr-bg-\[\#EEF0F7\]:hover:disabled{
   --tw-bg-opacity: 1;
   background-color: rgb(238 240 247 / var(--tw-bg-opacity, 1));
+}
+
+.tr-root .disabled\:hover\:tr-bg-transparent:hover:disabled{
+  background-color: transparent;
 }
 
 .tr-root .disabled\:hover\:tr-text-\[\#535353\]:hover:disabled{
@@ -3067,8 +3102,20 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
   .tr-root .md\:tr-flex-col{
     flex-direction: column;
   }
+  .tr-root .md\:tr-items-start{
+    align-items: flex-start;
+  }
+  .tr-root .md\:tr-items-center{
+    align-items: center;
+  }
   .tr-root .md\:tr-items-stretch{
     align-items: stretch;
+  }
+  .tr-root .md\:tr-justify-between{
+    justify-content: space-between;
+  }
+  .tr-root .md\:tr-gap-6{
+    gap: 1.5rem;
   }
   .tr-root .md\:tr-self-stretch{
     align-self: stretch;
@@ -3157,11 +3204,26 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
   .tr-root .xl\:tr-col-span-2{
     grid-column: span 2 / span 2;
   }
+  .tr-root .xl\:tr-col-start-2{
+    grid-column-start: 2;
+  }
+  .tr-root .xl\:tr-col-end-5{
+    grid-column-end: 5;
+  }
+  .tr-root .xl\:tr-grid{
+    display: grid;
+  }
   .tr-root .xl\:tr-grid-cols-3{
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .tr-root .xl\:tr-grid-cols-\[140px_minmax\(0\2c 1fr\)_190px_96px\]{
+    grid-template-columns: 140px minmax(0,1fr) 190px 96px;
+  }
   .tr-root .xl\:tr-grid-cols-\[minmax\(0\2c 1fr\)_minmax\(300px\2c 360px\)\]{
     grid-template-columns: minmax(0,1fr) minmax(300px,360px);
+  }
+  .tr-root .xl\:tr-pl-3{
+    padding-left: 0.75rem;
   }
 }
 

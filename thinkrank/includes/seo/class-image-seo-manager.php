@@ -137,6 +137,41 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
     private bool $ai_fields_active = false;
 
     /**
+     * Attachments created in this request whose fill on upload waits for
+     * WordPress to generate their metadata and resized images (#1626).
+     *
+     * @since 2.22.1
+     * @var array<int, true>
+     */
+    private array $pending_upload_fills = [];
+
+    /**
+     * Post meta set on an upload whose resized images the browser makes
+     * (WordPress 7.1 client-side media processing). The fill waits for the
+     * finalize request that saves them, or for CLIENT_SIZES_HOOK (#1626).
+     *
+     * @since 2.22.1
+     * @var string
+     */
+    public const CLIENT_SIZES_META = '_thinkrank_fill_after_client_sizes';
+
+    /**
+     * Cron hook that fills an upload whose client-side sizes never arrived.
+     *
+     * @since 2.22.1
+     * @var string
+     */
+    public const CLIENT_SIZES_HOOK = 'thinkrank_fill_after_client_sizes';
+
+    /**
+     * How long to wait for the client-side sizes before filling anyway.
+     *
+     * @since 2.22.1
+     * @var int
+     */
+    private const CLIENT_SIZES_WAIT = 900;
+
+    /**
      * Caption/description choice for the current batch, overriding the
      * saved settings, or null to use them.
      *
@@ -375,54 +410,60 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         $post_id ??= get_the_ID();
         $id_to_pass = is_int($post_id) ? $post_id : 0;
 
-        // Use regex for high performance, but careful with HTML structure
-        return preg_replace_callback('/<img([^>]+)>/i', function ($matches) use ($settings, &$count, $id_to_pass) {
+        // Use regex for high performance, but careful with HTML structure.
+        // One pass decides what each image needs, so the attachments behind
+        // all of them are looked up together: asking per image cost a page a
+        // scan of `_wp_attached_file` plus a post and a meta query for every
+        // image without alt text, on every uncached view (#1739).
+        $pattern = '/<img([^>]+)>/i';
+
+        if (!preg_match_all($pattern, $content, $tags, PREG_SET_ORDER)) {
+            return $content;
+        }
+
+        $plans  = [];
+        $lookup = [];
+
+        foreach ($tags as $tag) {
+            $plan    = $this->plan_image($tag[1], $settings);
+            $plans[] = $plan;
+
+            if (null !== $plan && $plan['needs_attachment']) {
+                $lookup[] = [
+                    'url'  => $plan['src'],
+                    'hint' => Attachment_Lookup::hint_from_markup((string) ($plan['attributes']['class'] ?? '')),
+                ];
+            }
+        }
+
+        if ([] !== $lookup) {
+            Attachment_Lookup::prime($lookup);
+        }
+
+        // preg_replace_callback() meets the tags in the order preg_match_all()
+        // listed them, so each one picks up its own plan by position.
+        $index = 0;
+
+        return preg_replace_callback($pattern, function ($matches) use ($settings, &$count, $id_to_pass, $plans, &$index) {
             $count++;
             $img_tag = $matches[0];
-            $attributes_str = $matches[1];
+            // A null plan means "nothing to inject", so only a missing one is
+            // planned again.
+            $plan = array_key_exists($index, $plans) ? $plans[$index] : $this->plan_image($matches[1], $settings);
+            $index++;
 
-            // Parse attributes (keys lower-cased; quoted and unquoted values supported)
-            $attributes = $this->parse_attributes($attributes_str);
-
-            // The block editor writes alt="" on every image saved without alt
-            // text, so an empty alt is usually "not written yet" and stays
-            // fillable. An image marked decorative with role="presentation",
-            // role="none" or aria-hidden="true" is left as it is (#1206),
-            // title included: screen readers and hover tooltips expose a
-            // title too, so it would undo the decorative marking (#1252).
-            $decorative    = $this->is_marked_decorative($attributes);
-            $has_alt       = $this->has_attribute($attributes_str, 'alt');
-            $alt_missing   = !empty($settings['add_missing_alt'])
-                && trim((string) ($attributes['alt'] ?? '')) === ''
-                && !$decorative;
-            $title_missing = !empty($settings['add_missing_title'])
-                && trim((string) ($attributes['title'] ?? '')) === ''
-                && !$decorative;
-
-            // Nothing to inject on this image — skip before any source/attachment work.
-            if (!$alt_missing && !$title_missing) {
+            if (null === $plan) {
                 return $img_tag;
             }
 
-            // Resolve the real image source. Lazy-load markup keeps the true URL in a
-            // data-* attribute while `src` is empty or a placeholder/data-URI.
-            $src = $this->resolve_image_src($attributes);
+            $attributes    = $plan['attributes'];
+            $has_alt       = $plan['has_alt'];
+            $alt_missing   = $plan['alt_missing'];
+            $title_missing = $plan['title_missing'];
+            $src           = $plan['src'];
 
-            // No resolvable source (spacers, tracking pixels, pure placeholders) — nothing
-            // meaningful to describe, and nothing to derive %filename% from either.
-            if ($src === '') {
-                return $img_tag;
-            }
-
-            // Resolve the attachment ID only when it is going to be read: an empty
-            // alt (its Media Library alt comes first, below), or a title format
-            // that references attachment metadata (%image_title% / %image_caption%).
-            // The lookup reads the editor's wp-image-{ID} class first and caches
-            // the rest (#847), and images that need no injection never reach it.
-            $needs_attachment =
-                $alt_missing ||
-                ($title_missing && $this->format_uses_attachment($settings['title_format'] ?? ''));
-            $attachment_id = $needs_attachment
+            // Primed above, so this is answered from memory.
+            $attachment_id = $plan['needs_attachment']
                 ? $this->url_to_attachment_id($src, (string) ($attributes['class'] ?? ''))
                 : 0;
 
@@ -468,6 +509,61 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
 
             return $img_tag;
         }, $content);
+    }
+
+    /**
+     * What one <img> needs, or null when there is nothing to inject.
+     *
+     * @since 2.23.2
+     * @param string $attributes_str The raw attribute portion of the tag.
+     * @param array  $settings       Image SEO settings.
+     * @return array{attributes:array<string,string>, has_alt:bool, alt_missing:bool, title_missing:bool, src:string, needs_attachment:bool}|null
+     */
+    private function plan_image(string $attributes_str, array $settings): ?array {
+        // Parse attributes (keys lower-cased; quoted and unquoted values supported)
+        $attributes = $this->parse_attributes($attributes_str);
+
+        // The block editor writes alt="" on every image saved without alt
+        // text, so an empty alt is usually "not written yet" and stays
+        // fillable. An image marked decorative with role="presentation",
+        // role="none" or aria-hidden="true" is left as it is (#1206),
+        // title included: screen readers and hover tooltips expose a
+        // title too, so it would undo the decorative marking (#1252).
+        $decorative    = $this->is_marked_decorative($attributes);
+        $alt_missing   = !empty($settings['add_missing_alt'])
+            && trim((string) ($attributes['alt'] ?? '')) === ''
+            && !$decorative;
+        $title_missing = !empty($settings['add_missing_title'])
+            && trim((string) ($attributes['title'] ?? '')) === ''
+            && !$decorative;
+
+        // Nothing to inject on this image — skip before any source/attachment work.
+        if (!$alt_missing && !$title_missing) {
+            return null;
+        }
+
+        // Resolve the real image source. Lazy-load markup keeps the true URL in a
+        // data-* attribute while `src` is empty or a placeholder/data-URI.
+        $src = $this->resolve_image_src($attributes);
+
+        // No resolvable source (spacers, tracking pixels, pure placeholders) — nothing
+        // meaningful to describe, and nothing to derive %filename% from either.
+        if ($src === '') {
+            return null;
+        }
+
+        return [
+            'attributes'       => $attributes,
+            'has_alt'          => $this->has_attribute($attributes_str, 'alt'),
+            'alt_missing'      => $alt_missing,
+            'title_missing'    => $title_missing,
+            'src'              => $src,
+            // The attachment is read only for an empty alt (its Media Library
+            // alt comes first) or a title format that references attachment
+            // metadata (%image_title% / %image_caption%).
+            'needs_attachment' => $alt_missing
+                || ($title_missing && $this->format_uses_attachment((string) ($settings['title_format'] ?? ''))),
+        ];
     }
 
     /**
@@ -1991,6 +2087,144 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
     }
 
     /**
+     * Note a new attachment for the fill on upload, to run once its resized
+     * images exist.
+     *
+     * add_attachment fires before wp_generate_attachment_metadata() creates
+     * the sub-sizes, so an AI fill run there found no scaled version, fell
+     * back to the original, and refused any original over the vision size
+     * limit (#1626). The fill now runs from fill_after_metadata(). An
+     * attachment whose metadata is never generated in this request (one
+     * inserted by code) is filled at shutdown, as it would have been before.
+     *
+     * @since 2.22.1
+     *
+     * @param int $attachment_id The newly created attachment ID.
+     * @return void
+     */
+    public function queue_upload_fill(int $attachment_id): void {
+        if ($attachment_id <= 0) {
+            return;
+        }
+
+        $this->pending_upload_fills[$attachment_id] = true;
+
+        if (false === has_action('shutdown', [$this, 'fill_pending_uploads'])) {
+            add_action('shutdown', [$this, 'fill_pending_uploads']);
+        }
+    }
+
+    /**
+     * wp_generate_attachment_metadata filter: run the fill on upload for an
+     * attachment created in this request, now that its sizes are saved.
+     *
+     * Only an attachment queued by queue_upload_fill() is filled, and only
+     * once: regenerating thumbnails later calls the same function with the
+     * same context, and must not send every image to the AI again. The
+     * metadata is returned untouched, and a failing fill never breaks it.
+     *
+     * With WordPress 7.1 client-side media processing the upload request
+     * generates the metadata without any sizes, and the browser sends them
+     * afterwards to the finalize route, which runs this filter again with the
+     * `update` context in a later request. Filling on the first call read the
+     * original and refused a large one, the bug this fixes, so that upload is
+     * marked instead and filled on finalize, or by CLIENT_SIZES_HOOK if
+     * finalize never comes.
+     *
+     * @since 2.22.1
+     *
+     * @param mixed  $metadata      Attachment metadata.
+     * @param mixed  $attachment_id Attachment ID.
+     * @param string $context       `create` for an upload, `update` for a
+     *                              finalize or a regeneration.
+     * @return mixed The metadata, unchanged.
+     */
+    public function fill_after_metadata($metadata, $attachment_id = 0, $context = 'create') {
+        $attachment_id = (int) $attachment_id;
+
+        if ($attachment_id <= 0) {
+            return $metadata;
+        }
+
+        // The finalize request of a client-side upload: its sizes are in
+        // place now, so this is the moment to fill it.
+        if ('update' === $context && get_post_meta($attachment_id, self::CLIENT_SIZES_META, true)) {
+            $this->fill_after_client_sizes($attachment_id);
+
+            return $metadata;
+        }
+
+        if (!isset($this->pending_upload_fills[$attachment_id])) {
+            return $metadata;
+        }
+
+        unset($this->pending_upload_fills[$attachment_id]);
+
+        // WordPress left the sizes to the browser for this upload.
+        if (false !== has_filter('intermediate_image_sizes_advanced', '__return_empty_array')) {
+            update_post_meta($attachment_id, self::CLIENT_SIZES_META, time());
+            wp_schedule_single_event(time() + self::CLIENT_SIZES_WAIT, self::CLIENT_SIZES_HOOK, [$attachment_id]);
+
+            return $metadata;
+        }
+
+        try {
+            $this->maybe_auto_fill_on_upload($attachment_id);
+        } catch (\Throwable $e) {
+            unset($e);
+        }
+
+        return $metadata;
+    }
+
+    /**
+     * Fill a client-side upload once its sizes are saved, or once the wait
+     * for them is over. Runs once: the mark is cleared first.
+     *
+     * @since 2.22.1
+     *
+     * @param int $attachment_id Attachment ID.
+     * @return void
+     */
+    public function fill_after_client_sizes($attachment_id): void {
+        $attachment_id = (int) $attachment_id;
+
+        if ($attachment_id <= 0 || !get_post_meta($attachment_id, self::CLIENT_SIZES_META, true)) {
+            return;
+        }
+
+        delete_post_meta($attachment_id, self::CLIENT_SIZES_META);
+        wp_clear_scheduled_hook(self::CLIENT_SIZES_HOOK, [$attachment_id]);
+
+        try {
+            $this->maybe_auto_fill_on_upload($attachment_id);
+        } catch (\Throwable $e) {
+            unset($e);
+        }
+    }
+
+    /**
+     * Fill the attachments created in this request whose metadata was never
+     * generated, at shutdown.
+     *
+     * @since 2.22.1
+     *
+     * @return void
+     */
+    public function fill_pending_uploads(): void {
+        $pending                    = array_keys($this->pending_upload_fills);
+        $this->pending_upload_fills = [];
+
+        foreach ($pending as $attachment_id) {
+            try {
+                $this->maybe_auto_fill_on_upload((int) $attachment_id);
+            } catch (\Throwable $e) {
+                unset($e);
+            }
+        }
+    }
+
+    /**
      * Auto-fill hook target — save alt text for a freshly uploaded image.
      *
      * Gated by the `save_alt_to_media` + `auto_fill_on_upload` settings so it is a
@@ -2011,7 +2245,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
             return;
         }
 
-        // No cache purge: this fires on add_attachment, so the file was created
+        // No cache purge: this runs in the upload request, so the file was created
         // seconds ago and no page can be displaying it yet. Skipping the lookup
         // keeps a bulk media import off two unindexed postmeta scans per file.
         // The saved caption/description switches apply here too (#1058).

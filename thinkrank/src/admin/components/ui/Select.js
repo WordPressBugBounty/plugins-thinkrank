@@ -22,10 +22,18 @@ export default function Select({
 	className,
 	id,
 	hideLabelFromVision = false,
+	variant = 'outlined',
 	...props
 }) {
 	const selectId = useControlId(id, label, 'tr-select');
-	const borderClass = error ? 'tr-border-danger' : 'tr-border-primary';
+	// `ghost` is transparent until hover or focus, for a select in a dense
+	// table where every cell is a field (the same idea as Input's ghost).
+	const ghost = 'ghost' === variant;
+	const borderClass = error
+		? 'tr-border-danger'
+		: ghost
+			? 'tr-border-transparent hover:tr-border-secondary'
+			: 'tr-border-primary hover:tr-border-[#A9AEC0]';
 	const messageId = selectId ? `${selectId}-description` : undefined;
 	const hasMessage = Boolean((description && !error) || error);
 
@@ -58,12 +66,16 @@ export default function Select({
 						paddingRight: undefined,
 					}}
 					className={classnames(
-						'tr-w-full tr-h-10 tr-rounded-md tr-bg-white tr-text-sm tr-text-primary',
+						'tr-w-full tr-h-10 tr-rounded-md tr-text-sm tr-text-primary',
+						ghost
+							? 'tr-bg-transparent focus-visible:tr-bg-white'
+							: 'tr-bg-white',
 						'tr-border-[1.5px] tr-pl-3 tr-pr-9 tr-appearance-none',
 						'tr-transition-colors tr-duration-150',
-						'hover:tr-border-[#A9AEC0]',
 						'focus:tr-outline-none focus-visible:tr-border-brand',
-						'disabled:tr-bg-white disabled:tr-text-tertiary disabled:tr-border-secondary disabled:tr-cursor-not-allowed',
+						ghost
+							? 'disabled:tr-bg-transparent disabled:tr-text-tertiary disabled:tr-border-transparent disabled:tr-cursor-not-allowed'
+							: 'disabled:tr-bg-white disabled:tr-text-tertiary disabled:tr-border-secondary disabled:tr-cursor-not-allowed',
 						borderClass
 					)}
 					{...props}

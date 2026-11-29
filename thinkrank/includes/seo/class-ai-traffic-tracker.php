@@ -17,13 +17,18 @@
  * when PHP did not already record it.
  *
  * What is stored (and deliberately nothing more): daily aggregate counters,
- * one row per (day, kind, source, path). Three kinds:
+ * one row per (day, kind, source, path). Four kinds:
  *
  *   referral — a human pageview whose referrer host (or, failing that,
  *              utm_source) matched an AI platform
  *   crawler  — a request whose user agent matched a known AI crawler
- *   baseline — every human pageview (source 'all', no path), so the dashboard
- *              can say "AI referrals are N% of traffic" without Google
+ *   baseline — every human pageview PHP rendered (source 'all', no path),
+ *              so the dashboard can say "AI referrals are N% of traffic"
+ *              without Google
+ *   recovered — an AI referral the beacon counted on a cached page (source
+ *              'all', no path). Also counted as a referral, but not in the
+ *              baseline: cached non-AI pageviews are never seen, so the share
+ *              is computed from rendered pages only (#1588)
  *
  * No IPs, no raw user agents, no per-visit rows — nothing that identifies a
  * visitor. That keeps the table small and the feature clean under
@@ -550,9 +555,13 @@ class Ai_Traffic_Tracker {
      * Record an AI referral that PHP did not see when the page was served.
      *
      * Called by Ai_Referral_Beacon once it has classified the visit itself.
-     * Counts the pageview into the baseline as well: the cached pageview never
-     * reached record(), and an AI referral missing from the baseline would let
-     * the AI share read above 100%.
+     * The visit counts as a referral and as 'recovered', but not into the
+     * baseline (#1588). A cached page sends a beacon only for an AI visit, so
+     * the other visits to cached pages are never counted. Adding the
+     * recovered visit to the baseline made the share compare all AI visits
+     * with a fraction of the rest: 10 cached AI visits beside 990 cached
+     * other visits read as 100%. summary() takes recovered visits back out
+     * of the share, so both sides of it count pages PHP rendered.
      *
      * @since 2.15.0
      *
@@ -568,7 +577,7 @@ class Ai_Traffic_Tracker {
             return;
         }
 
-        $this->bump('baseline', 'all');
+        $this->bump('recovered', 'all');
         $this->bump('referral', $platform, substr($path, 0, 191));
     }
 
@@ -725,7 +734,7 @@ class Ai_Traffic_Tracker {
      * @since 2.22.1
      *
      * @param string $day    Site-local visit date, `Y-m-d`.
-     * @param string $kind   'referral' | 'crawler' | 'baseline' | 'markdown'.
+     * @param string $kind   'referral' | 'crawler' | 'baseline' | 'markdown' | 'recovered'.
      * @param string $source Platform/bot slug, or 'all' for baseline.
      * @param string $path   Landing path (referrals only).
      * @return string
@@ -748,7 +757,7 @@ class Ai_Traffic_Tracker {
      * @since 2.22.1
      *
      * @param string $day    Today's site-local date, `Y-m-d`.
-     * @param string $kind   'referral' | 'crawler' | 'baseline' | 'markdown'.
+     * @param string $kind   'referral' | 'crawler' | 'baseline' | 'markdown' | 'recovered'.
      * @param string $source Platform/bot slug, or 'all' for baseline.
      * @param string $path   Landing path (referrals only).
      * @return void
@@ -868,7 +877,7 @@ class Ai_Traffic_Tracker {
      * its buckets, from kind, source and path alone.
      *
      * @param string $bucket The bucket's counter key.
-     * @param string $kind   'referral' | 'crawler' | 'baseline' | 'markdown'.
+     * @param string $kind   'referral' | 'crawler' | 'baseline' | 'markdown' | 'recovered'.
      * @param string $source Platform/bot slug, or 'all' for baseline.
      * @param string $path   Landing path (referrals only).
      * @param string $day    Site-local date the bucket's hits happened on.
@@ -1166,6 +1175,7 @@ class Ai_Traffic_Tracker {
 
         $baseline  = 0;
         $referrals = 0;
+        $recovered = 0;
         // The same referrals without today: what GA4 can be compared with.
         $to_yesterday = 0;
         $today        = $this->day_key();
@@ -1194,8 +1204,18 @@ class Ai_Traffic_Tracker {
                 case 'markdown':
                     $markdown += $hits;
                     break;
+                case 'recovered':
+                    $recovered += $hits;
+                    break;
             }
         }
+
+        // AI visits on pages PHP rendered: the same coverage as the baseline
+        // (#1588). Rows written before this change have no 'recovered' kind
+        // and still hold each recovered visit in the baseline, so they read
+        // as before. Clamped in case a referral bucket was pruned or not yet
+        // drained while its 'recovered' row was.
+        $rendered = max(0, $referrals - $recovered);
 
         arsort($platforms);
 
@@ -1246,7 +1266,11 @@ class Ai_Traffic_Tracker {
             // overstated the gap. The site clock stands in for the GA4
             // property's timezone, which is not known here.
             'ai_sessions_to_yesterday' => $to_yesterday,
-            'ai_share'     => $baseline > 0 ? round($referrals / $baseline * 100, 1) : 0.0,
+            // AI visits the beacon counted on cached pages, and the rest:
+            // ai_sessions_rendered over baseline is the share (#1588).
+            'ai_sessions_recovered' => $recovered,
+            'ai_sessions_rendered'  => $rendered,
+            'ai_share'     => self::share($rendered, $baseline),
             'platforms'    => $platforms,
             'trend'        => $trend,
             'top_pages'    => $landing['top'],
@@ -1264,6 +1288,24 @@ class Ai_Traffic_Tracker {
             // (kind 'markdown', written via record_served_markdown()).
             'markdown_served' => $markdown,
         ];
+    }
+
+    /**
+     * AI visits as a percentage of the baseline, one decimal.
+     *
+     * Both counts must cover the same pages: pass the AI visits on pages
+     * PHP rendered (ai_sessions_rendered), never ai_sessions, which also
+     * holds visits recovered on cached pages (#1588).
+     *
+     * @param int $rendered AI visits on rendered pages.
+     * @param int $baseline Human pageviews PHP rendered.
+     * @return float
+     */
+    public static function share(int $rendered, int $baseline): float {
+        if ($baseline <= 0) {
+            return 0.0;
+        }
+        return round($rendered / $baseline * 100, 1);
     }
 
     /**

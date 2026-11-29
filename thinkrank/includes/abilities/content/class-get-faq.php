@@ -116,6 +116,10 @@ class Get_FAQ extends FAQ_Ability_Base {
 					'type'        => 'boolean',
 					'description' => __( 'Whether ThinkRank currently publishes FAQPage schema for this post. False with questions present means the post is password protected, the content type has Schema off, a producer has its schema toggle off, or another plugin already publishes its own FAQPage here.', 'thinkrank' ),
 				],
+				'faqpage_on_page'    => [
+					'type'        => 'boolean',
+					'description' => __( 'Whether the page carries FAQPage schema from any source: ThinkRank, the page builder\'s own accordion (Elementor, Bricks) or another plugin (Essential Addons). True with faqpage_emitted false means another producer already publishes the FAQ, so adding ThinkRank\'s FAQ would publish the questions twice.', 'thinkrank' ),
+				],
 				'total'              => [ 'type' => 'integer' ],
 				'items'              => [
 					'type'  => 'array',
@@ -144,6 +148,7 @@ class Get_FAQ extends FAQ_Ability_Base {
 
 		$items   = FAQ_Content::items( $post );
 		$builder = FAQ_Content::builder( (int) $post->ID );
+		$emitted = Schema_Graph::will_emit_faqpage( $post );
 
 		return [
 			'post_id'            => (int) $post->ID,
@@ -155,7 +160,8 @@ class Get_FAQ extends FAQ_Ability_Base {
 			'writable'           => '' === $builder,
 			'writable_reason'    => $this->writable_reason( $builder ),
 			'questions_readable' => FAQ_Content::builder_is_readable( $builder ),
-			'faqpage_emitted'    => Schema_Graph::will_emit_faqpage( $post ),
+			'faqpage_emitted'    => $emitted,
+			'faqpage_on_page'    => $emitted || Schema_Graph::has_third_party_faqpage( $post ),
 			'total'              => count( $items ),
 			'items'              => $items,
 		];

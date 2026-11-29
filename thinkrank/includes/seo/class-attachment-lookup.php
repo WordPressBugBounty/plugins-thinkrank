@@ -46,6 +46,32 @@ class Attachment_Lookup {
     private const CACHE_GROUP = 'thinkrank';
 
     /**
+     * Group whose last_changed salts the cached answers.
+     *
+     * A URL's attachment only changes when an attachment does. The posts
+     * group's last_changed, which salted these keys before, moves on every
+     * post save anywhere on the site, so with a persistent object cache one
+     * edited draft threw away every cached answer (#1739). This group is moved
+     * only by the listeners in register_listeners().
+     *
+     * @since 2.23.2
+     * @var string
+     */
+    private const SALT_GROUP = 'thinkrank_attachments';
+
+    /**
+     * Most paths asked for in one query.
+     *
+     * A page of builder markup can carry a hundred images, each with up to
+     * four candidate files. The IN list is split so no single statement grows
+     * with the page.
+     *
+     * @since 2.23.2
+     * @var int
+     */
+    private const PATHS_PER_QUERY = 200;
+
+    /**
      * What core appends to the stored file when it replaces an upload: a
      * downscaled copy of an image over the big-image threshold, or one turned
      * upright from its EXIF orientation. The generated sizes are still named
@@ -91,6 +117,132 @@ class Attachment_Lookup {
     }
 
     /**
+     * Retire every cached answer when the library changes.
+     *
+     * Runs on every request (attachments are added and edited from the admin,
+     * REST, WP-CLI and cron), and costs nothing until an attachment moves.
+     *
+     * @since 2.23.2
+     * @return void
+     */
+    public static function register_listeners(): void {
+        // wp_insert_attachment(), wp_update_post() and wp_delete_attachment()
+        // all end in clean_post_cache().
+        add_action('clean_post_cache', [self::class, 'on_clean_post_cache'], 10, 2);
+
+        // update_attached_file() writes the meta without cleaning the post.
+        foreach (['added_post_meta', 'updated_post_meta', 'deleted_post_meta'] as $hook) {
+            add_action($hook, [self::class, 'on_post_meta_change'], 10, 3);
+        }
+    }
+
+    /**
+     * @since 2.23.2
+     * @param int   $post_id Post whose cache was cleaned.
+     * @param mixed $post    The post object.
+     * @return void
+     */
+    public static function on_clean_post_cache($post_id, $post = null): void {
+        if ($post instanceof \WP_Post && 'attachment' === $post->post_type) {
+            self::library_changed();
+        }
+    }
+
+    /**
+     * @since 2.23.2
+     * @param mixed $meta_ids  Meta row ID(s).
+     * @param mixed $object_id Post ID.
+     * @param mixed $meta_key  Meta key.
+     * @return void
+     */
+    public static function on_post_meta_change($meta_ids, $object_id, $meta_key): void {
+        if ('_wp_attached_file' === $meta_key) {
+            self::library_changed();
+        }
+    }
+
+    /**
+     * Move the salt, so every cached URL is asked about again.
+     *
+     * @since 2.23.2
+     * @return void
+     */
+    public static function library_changed(): void {
+        wp_cache_delete('last_changed', self::SALT_GROUP);
+        self::forget();
+    }
+
+    /**
+     * Resolve many image URLs at once, before they are asked about one by one.
+     *
+     * A page of content asked id_from_url() once per image, and each answer
+     * not in the cache was its own scan of `_wp_attached_file`, followed by a
+     * post and a meta query for the attachment it found (#1739). This answers
+     * every URL with at most one scan per PATHS_PER_QUERY candidate files, and
+     * loads every attachment found, with its meta, in one more round. After
+     * it, id_from_url() for any of these URLs is answered from memory, and
+     * get_post() / get_post_meta() for their attachments from the cache.
+     *
+     * @since 2.23.2
+     *
+     * @param array<int, array{url:string, hint?:int}> $images URLs with an
+     *        optional attachment ID the markup claims (see hint_from_markup()).
+     * @return void
+     */
+    public static function prime(array $images): void {
+        $hinted = [];
+        $asked  = [];
+
+        foreach ($images as $image) {
+            $url  = trim((string) ($image['url'] ?? ''));
+            $hint = (int) ($image['hint'] ?? 0);
+
+            if ('' === $url || self::is_known($url, $hint) || isset($asked[$url])) {
+                continue;
+            }
+
+            $asked[$url] = $hint;
+
+            if ($hint > 0) {
+                $hinted[$hint] = $hint;
+            }
+        }
+
+        if ([] === $asked) {
+            return;
+        }
+
+        // The hint check reads each attachment's metadata. One round for all
+        // of them instead of one meta query per image.
+        if ([] !== $hinted) {
+            _prime_post_caches(array_values($hinted), false, true);
+        }
+
+        $unresolved = [];
+
+        foreach ($asked as $url => $hint) {
+            if ($hint > 0 && null !== self::listed_file($hint, $url)) {
+                self::$known[$url] = $hint;
+                continue;
+            }
+
+            $unresolved[] = $url;
+        }
+
+        $found = self::resolve($unresolved);
+
+        foreach ($found as $url => $attachment_id) {
+            self::$known[$url] = $attachment_id;
+        }
+
+        $ids = array_values(array_unique(array_filter($found)));
+
+        if ([] !== $ids) {
+            _prime_post_caches($ids, false, true);
+        }
+    }
+
+    /**
      * Attachment ID named by a `wp-image-{ID}` class, or 0.
      *
      * The editor puts it on every image it inserts. It is a claim made by
@@ -126,7 +278,7 @@ class Attachment_Lookup {
             return 0;
         }
 
-        if (isset(self::$known[$url])) {
+        if (self::is_known($url, $hint)) {
             return self::$known[$url];
         }
 
@@ -136,23 +288,77 @@ class Attachment_Lookup {
             return $hint;
         }
 
-        // Salted with the posts group's last_changed, which core moves whenever
-        // a post — an attachment included — is added, edited or deleted. An
-        // upload therefore retires a cached miss, and a deletion a cached hit.
-        $key    = 'attachment_id:' . md5($url) . ':' . wp_cache_get_last_changed('posts');
-        $cached = wp_cache_get($key, self::CACHE_GROUP);
+        $attachment_id = self::resolve([$url])[$url] ?? 0;
 
-        if (false !== $cached) {
-            return (int) $cached;
-        }
-
-        $attachment_id = self::query($url);
-
-        // Misses are stored too: an image hosted elsewhere is the URL that
-        // would otherwise be asked about on every view.
-        wp_cache_set($key, $attachment_id, self::CACHE_GROUP, DAY_IN_SECONDS);
+        // Remembered for the rest of the request, misses included: the same
+        // image is often asked about by several features on one page.
+        // library_changed() forgets it if the library moves meanwhile.
+        self::$known[$url] = $attachment_id;
 
         return $attachment_id;
+    }
+
+    /**
+     * Whether this request already has the answer for a URL.
+     *
+     * A remembered miss does not stand in the way of a hint: the URL may be
+     * asked about first without one (by social meta, say) and then with the
+     * `wp-image-{ID}` its markup carries.
+     *
+     * @since 2.23.2
+     * @param string $url  Image URL.
+     * @param int    $hint ID the markup claims, or 0.
+     * @return bool
+     */
+    private static function is_known(string $url, int $hint): bool {
+        return isset(self::$known[$url]) && (self::$known[$url] > 0 || $hint <= 0);
+    }
+
+    /**
+     * Answer URLs from the object cache, and the rest from the database.
+     *
+     * Salted with this class's own last_changed, which moves only when an
+     * attachment is added, edited or deleted, or its file is replaced. An
+     * upload therefore retires a cached miss, and a deletion a cached hit,
+     * while saving an ordinary post leaves every answer in place (#1739).
+     *
+     * @since 2.23.2
+     * @param array<int, string> $urls Trimmed, non-empty image URLs.
+     * @return array<string, int> URL => attachment ID, 0 when not in the library.
+     */
+    private static function resolve(array $urls): array {
+        if ([] === $urls) {
+            return [];
+        }
+
+        $salt = wp_cache_get_last_changed(self::SALT_GROUP);
+        $keys = [];
+
+        foreach ($urls as $url) {
+            $keys[$url] = 'attachment_id:' . md5($url) . ':' . $salt;
+        }
+
+        $cached  = wp_cache_get_multiple(array_values($keys), self::CACHE_GROUP);
+        $answers = [];
+        $missing = [];
+
+        foreach ($keys as $url => $key) {
+            if (isset($cached[$key]) && false !== $cached[$key]) {
+                $answers[$url] = (int) $cached[$key];
+            } else {
+                $missing[] = $url;
+            }
+        }
+
+        foreach (self::query($missing) as $url => $attachment_id) {
+            $answers[$url] = $attachment_id;
+
+            // Misses are stored too: an image hosted elsewhere is the URL that
+            // would otherwise be asked about on every view.
+            wp_cache_set($keys[$url], $attachment_id, self::CACHE_GROUP, DAY_IN_SECONDS);
+        }
+
+        return $answers;
     }
 
     /**
@@ -212,57 +418,87 @@ class Attachment_Lookup {
     }
 
     /**
-     * Ask the database once for every file the URL could be.
+     * Ask the database once for every file the URLs could be.
      *
      * This is attachment_url_to_postid() with an IN list where core has one
      * value: the same normalisation, the same table, the same two filters.
      * Asking core itself once per candidate would cost a generated-size URL
-     * that is not in the library four of the scans this class exists to avoid.
+     * that is not in the library four of the scans this class exists to avoid,
+     * and asking once per URL would cost a page one scan per image (#1739).
      *
-     * The URL as written has priority: an upload the author named
-     * `banner-1200x630.jpg` is an original, and must not be mistaken for a
-     * size of some other `banner.jpg`.
+     * For each URL the file as written has priority: an upload the author
+     * named `banner-1200x630.jpg` is an original, and must not be mistaken for
+     * a size of some other `banner.jpg`.
      *
      * @since 2.12.0
-     * @param string $url Image URL.
-     * @return int
+     * @since 2.23.2 Takes many URLs and answers them in one scan.
+     * @param array<int, string> $urls Image URLs.
+     * @return array<string, int> URL => attachment ID.
      */
-    private static function query(string $url): int {
-        /** This filter is documented in wp-includes/media.php */
-        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook, applied for parity with attachment_url_to_postid().
-        $pre = apply_filters('pre_attachment_url_to_postid', null, $url);
+    private static function query(array $urls): array {
+        $answers = [];
+        $paths   = [];
+        $wanted  = [];
 
-        if (null !== $pre) {
-            return (int) $pre;
+        foreach ($urls as $url) {
+            /** This filter is documented in wp-includes/media.php */
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook, applied for parity with attachment_url_to_postid().
+            $pre = apply_filters('pre_attachment_url_to_postid', null, $url);
+
+            if (null !== $pre) {
+                $answers[$url] = (int) $pre;
+                continue;
+            }
+
+            $paths[$url] = self::candidate_paths($url);
+
+            foreach ($paths[$url] as $path) {
+                $wanted[(string) $path] = true;
+            }
         }
 
-        $paths         = self::candidate_paths($url);
-        $stored        = self::stored_paths($paths);
-        $attachment_id = 0;
+        $stored = [];
 
-        foreach ($paths as $path) {
+        foreach (array_chunk(array_map('strval', array_keys($wanted)), self::PATHS_PER_QUERY) as $chunk) {
+            // Two attachments with one file: the first row, as in core.
+            $stored += self::stored_paths($chunk);
+        }
+
+        foreach ($paths as $url => $candidates) {
+            /** This filter is documented in wp-includes/media.php */
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook, applied for parity with attachment_url_to_postid().
+            $answers[$url] = (int) apply_filters('attachment_url_to_postid', self::pick($candidates, $stored), $url);
+        }
+
+        return $answers;
+    }
+
+    /**
+     * The attachment storing the first candidate found, or 0.
+     *
+     * @since 2.23.2
+     * @param array<int, string> $candidates One URL's candidate paths, most likely first.
+     * @param array<string, int> $stored     meta_value => attachment ID, for every URL asked.
+     * @return int
+     */
+    private static function pick(array $candidates, array $stored): int {
+        foreach ($candidates as $path) {
             if (isset($stored[$path])) {
-                $attachment_id = $stored[$path];
-                break;
+                return $stored[$path];
             }
         }
 
         // MySQL matched case-insensitively and nothing matched exactly, which
         // core resolves the same way: take what the database found.
-        if (!$attachment_id && [] !== $stored) {
-            foreach ($paths as $path) {
-                foreach ($stored as $meta_value => $stored_id) {
-                    if (0 === strcasecmp((string) $meta_value, $path)) {
-                        $attachment_id = $stored_id;
-                        break 2;
-                    }
+        foreach ($candidates as $path) {
+            foreach ($stored as $meta_value => $stored_id) {
+                if (0 === strcasecmp((string) $meta_value, $path)) {
+                    return $stored_id;
                 }
             }
         }
 
-        /** This filter is documented in wp-includes/media.php */
-        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook, applied for parity with attachment_url_to_postid().
-        return (int) apply_filters('attachment_url_to_postid', $attachment_id, $url);
+        return 0;
     }
 
     /**

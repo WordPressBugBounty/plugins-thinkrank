@@ -874,8 +874,8 @@ const TrafficPanel = () => {
 							label={__('Share of all visits', 'thinkrank')}
 							value={`${data.ai_share}%`}
 							hint={sprintf(
-								/* translators: %s: total tracked pageviews. */
-								__('of %s tracked pageviews', 'thinkrank'),
+								/* translators: %s: pageviews the site rendered, cached pages not included. */
+								__('of %s uncached pageviews', 'thinkrank'),
 								Number(data.baseline).toLocaleString()
 							)}
 						/>

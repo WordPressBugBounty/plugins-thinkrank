@@ -465,10 +465,25 @@ class LLMs_Txt_Endpoint extends WP_REST_Controller {
 
             // Write to file if requested
             $file_write_result = ['success' => false, 'message' => 'File writing disabled'];
-            if ($save_to_file && !empty($generation_result['content'])) {
+            $publish_requested = $save_to_file && !empty($generation_result['content']);
+            if ($publish_requested) {
                 $file_write_result = $this->llms_txt_manager->write_llms_txt_to_file(
                     $generation_result['content']
                 );
+            }
+
+            // Generating is what `success` reports, so a preview (save_to_file
+            // false) stays a success. Whether the document went live is its own
+            // field: a failed publish used to come back as a plain success, and
+            // the screen told the user the file was saved (#1741).
+            $published = $publish_requested && !empty($file_write_result['success']);
+
+            if ($published) {
+                $message = 'LLMs.txt generated and published.';
+            } elseif ($publish_requested) {
+                $message = 'LLMs.txt generated, but not published: ' . (string) ($file_write_result['message'] ?? '');
+            } else {
+                $message = 'LLMs.txt generated successfully';
             }
 
             return new WP_REST_Response([
@@ -479,9 +494,11 @@ class LLMs_Txt_Endpoint extends WP_REST_Controller {
                     'metadata' => $generation_result['metadata'],
                     'validation' => $generation_result['validation'],
                     'file_info' => $generation_result['file_info'],
-                    'file_write_result' => $file_write_result
+                    'file_write_result' => $file_write_result,
+                    'publish_requested' => $publish_requested,
+                    'published' => $published,
                 ],
-                'message' => 'LLMs.txt generated successfully'
+                'message' => $message
             ], 200);
 
         } catch (\Exception $e) {

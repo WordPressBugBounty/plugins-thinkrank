@@ -275,9 +275,15 @@ class AI_Crawlers {
      * The registry as the admin screen and the REST API consume it: a flat,
      * ordered list carrying the slug, so JSON preserves the grouping order.
      *
-     * @since 2.5.0
+     * `kind` is `answer` for a crawler that fetches pages to answer a person's
+     * question or list them in an AI search engine, and `other` for the rest
+     * (training collectors and everything else). The admin screen groups the
+     * switches by it and its "block training only" action keys off it.
      *
-     * @return array<int, array{slug: string, token: string, label: string, vendor: string, vendor_label: string, purpose: string}>
+     * @since 2.5.0
+     * @since 2.24.0 Added `kind`.
+     *
+     * @return array<int, array{slug: string, token: string, label: string, vendor: string, vendor_label: string, purpose: string, kind: string}>
      */
     public static function for_display(): array {
         $vendors = self::vendors();
@@ -291,10 +297,32 @@ class AI_Crawlers {
                 'vendor'       => $agent['vendor'],
                 'vendor_label' => $vendors[$agent['vendor']] ?? $vendors['other'],
                 'purpose'      => $agent['purpose'],
+                'kind'         => self::is_answer_engine($slug) ? 'answer' : 'other',
             ];
         }
 
         return $list;
+    }
+
+    /**
+     * Whether a crawler fetches pages to answer questions or to list them in
+     * an AI search engine, so blocking it takes the site out of AI answers.
+     *
+     * Reads SEO_Analyzer::GEO_ANSWER_AGENTS, the list the AI crawler access
+     * check already grades, so the screen and the analyzer can never disagree
+     * about which crawlers are answer engines.
+     *
+     * @since 2.24.0
+     *
+     * @param string $slug Crawler slug.
+     * @return bool
+     */
+    public static function is_answer_engine(string $slug): bool {
+        if (!class_exists(SEO_Analyzer::class)) {
+            return false;
+        }
+
+        return in_array($slug, SEO_Analyzer::GEO_ANSWER_AGENTS, true);
     }
 
     /**

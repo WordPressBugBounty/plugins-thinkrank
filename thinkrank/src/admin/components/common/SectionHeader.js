@@ -16,11 +16,11 @@ export default function SectionHeader({
 				className
 			)}
 		>
-			<div className="tr-flex tr-items-start tr-justify-between tr-gap-4">
+			<div className="tr-flex tr-flex-wrap tr-items-start tr-justify-between tr-gap-4">
 				<Container
 					direction="column"
 					gap={1}
-					className="tr-min-w-0 tr-flex-1"
+					className="tr-min-w-[16rem] tr-flex-1"
 				>
 					{title && (
 						<Title tag="h3" size="sm">

@@ -4,7 +4,7 @@ Tags: seo, ai seo, schema, xml sitemap, google search console
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.24.0
+Stable tag: 2.25.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -263,6 +263,20 @@ The assets are built from `src/` with `@wordpress/scripts` (webpack), which writ
 
 == Changelog ==
 
+= 2.25.0 =
+Release Date: 2026-11-29
+
+- New: Robots.txt warns when a noindex page is blocked from crawling, and names the rule blocking it
+- New: The XML Sitemap screen opens with an overview, and each sitemap shows its own status and link
+- New: Leave content out of sitemaps by searching its title, and preview the styled sitemap colours
+- New: AI Crawlers are grouped by what they do, with one click to keep AI search and block the rest
+- Improved: Redesigned Robots.txt, Robots Meta and LLMs.txt screens whose switches save at once
+- Improved: Pages with many images load faster when Image SEO fills in alt and title text
+- Fixed: Your SEO title now reaches the browser tab on Divi and other Elegant Themes themes
+- Fixed: Pages using Elementor's own FAQ accordions no longer publish FAQ schema twice
+- Fixed: Alt text on upload works for large images, and AI share of visits is no longer overstated
+- Fixed: Minor LLMs.txt publish, translation loading and sitemap filename issues
+
 = 2.24.0 =
 Release Date: 2026-11-26
 
@@ -309,20 +323,12 @@ Release Date: 2026-11-18
 - Fixed: Deactivating the plugin no longer loses AI visits that were not saved yet
 - Fixed: Minor cache purge, Beaver Builder, FAQ schema, settings import and ThinkRank Hub issues
 
-= 2.21.4 =
-Release Date: 2026-11-15
-
-- Improved: Security Enhancement
-- Fixed: A connected app stays connected when the answer to its token renewal is lost
-- Fixed: Category embeds, feeds and plugin endpoints keep working after the category base is removed
-- Fixed: Inserting a Question Coverage draft in the Classic Editor keeps heading blocks valid
-
 [See changelog for all versions](https://thinkrank.ai/changelog/).
 
 == Upgrade Notice ==
 
+= 2.25.0 =
+Robots.txt now warns when a noindex page is blocked from crawling, and XML Sitemap opens with an overview and a status per sitemap. Fixes the SEO title missing from the browser tab on Divi, and FAQ schema printed twice with Elementor accordions. Recommended for all sites.
+
 = 2.24.0 =
 Sitemaps drop the stylesheet line browsers now warn about, and settings link a styled view of each one. Fixes Performance reports showing the wrong device, AI image requests missing from Usages, and Thai content listed as thin. Recommended for all sites.
-
-= 2.23.1 =
-Fixes the editor Schema tab not saving on some custom post types, a static homepage staying in the sitemap after it was excluded, and AI visit counts on sites with an object cache. Recommended for all sites.

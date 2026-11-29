@@ -211,6 +211,10 @@ class SEO_Manager {
         // before wp_head, which the template fires.
         add_action('template_redirect', [$this, 'recheck_404_context'], 999);
 
+        // Themes that rebuild the title on a later priority would replace ours;
+        // once the context is known, take those filters off (#1742).
+        add_action('wp', [$this, 'release_theme_document_title'], 20);
+
         // Use HIGH PRIORITY hooks to override other SEO plugins
         // Priority 1-5 ensures ThinkRank runs before other SEO plugins
 
@@ -360,8 +364,14 @@ class SEO_Manager {
         // After both rewrites above, so the mark wraps HTML they already did.
         add_filter('the_content', [$this, 'mark_bricks_nested_content'], 100001);
 
-        // Persist alt text to the Media Library for newly uploaded images (opt-in).
+        // Persist alt text to the Media Library for newly uploaded images
+        // (opt-in). Noted on add_attachment and filled once WordPress has
+        // generated the resized images, so an AI fill reads a scaled size
+        // rather than the original (#1626). Late, so an image optimizer that
+        // shrinks the new files on this filter runs first.
         add_action('add_attachment', [$this, 'maybe_fill_attachment_alt']);
+        add_filter('wp_generate_attachment_metadata', [$this, 'fill_attachment_alt_after_metadata'], 99, 3);
+        add_action(\ThinkRank\SEO\Image_SEO_Manager::CLIENT_SIZES_HOOK, [$this, 'fill_attachment_alt_after_client_sizes']);
     }
 
     /**
@@ -670,15 +680,50 @@ class SEO_Manager {
      * Persist generated alt text to a freshly uploaded image (opt-in).
      *
      * Delegates to the Image SEO Manager, which no-ops unless the
-     * "save alt to media" + "fill on upload" settings are enabled.
+     * "save alt to media" + "fill on upload" settings are enabled. The
+     * attachment is only noted here: the fill runs once its resized images
+     * exist (#1626).
      *
      * @since 1.19.1
+     * @since 2.22.1 Queues the fill instead of running it.
      * @param int $attachment_id The newly created attachment ID.
      * @return void
      */
     public function maybe_fill_attachment_alt($attachment_id): void {
         if ($this->image_seo_manager && is_numeric($attachment_id)) {
-            $this->image_seo_manager->maybe_auto_fill_on_upload((int) $attachment_id);
+            $this->image_seo_manager->queue_upload_fill((int) $attachment_id);
+        }
+    }
+
+    /**
+     * Run the fill on upload once an attachment's metadata is generated.
+     *
+     * @since 2.22.1
+     *
+     * @param mixed  $metadata      Attachment metadata.
+     * @param mixed  $attachment_id Attachment ID.
+     * @param string $context       `create` or `update`.
+     * @return mixed The metadata, unchanged.
+     */
+    public function fill_attachment_alt_after_metadata($metadata, $attachment_id = 0, $context = 'create') {
+        if (!$this->image_seo_manager || !is_numeric($attachment_id)) {
+            return $metadata;
+        }
+
+        return $this->image_seo_manager->fill_after_metadata($metadata, (int) $attachment_id, (string) $context);
+    }
+
+    /**
+     * Fill a client-side upload whose sizes never arrived (#1626).
+     *
+     * @since 2.22.1
+     *
+     * @param mixed $attachment_id Attachment ID.
+     * @return void
+     */
+    public function fill_attachment_alt_after_client_sizes($attachment_id): void {
+        if ($this->image_seo_manager && is_numeric($attachment_id)) {
+            $this->image_seo_manager->fill_after_client_sizes((int) $attachment_id);
         }
     }
 
@@ -966,10 +1011,20 @@ class SEO_Manager {
     public function override_document_title($title): string {
         $title = is_scalar($title) ? (string) $title : '';
 
+        return $this->resolve_document_title() ?? $title;
+    }
+
+    /**
+     * The <title> ThinkRank sets for the current request, if it sets one.
+     *
+     * @since 2.24.1
+     * @return string|null The title, or null when the incoming title stands.
+     */
+    private function resolve_document_title(): ?string {
         // A content type with metas switched off keeps whatever title the theme
         // and WordPress produce (#660).
         if (!$this->metas_enabled()) {
-            return $title;
+            return null;
         }
 
         $served = $this->served_override('title');
@@ -988,7 +1043,51 @@ class SEO_Manager {
             return self::with_page_suffix($generated_title);
         }
 
-        return $title;
+        return null;
+    }
+
+    /**
+     * Theme callbacks on pre_get_document_title that discard the incoming title.
+     *
+     * override_document_title() runs at priority 1, so a later callback that
+     * builds its own title from scratch replaces ThinkRank's. Divi and the
+     * other Elegant Themes themes do this in ePanel's elegant_titles_filter(),
+     * at priority 10: it starts from '' and has no option to switch it off,
+     * so the SEO title showed in og:title and the editor but not in <title>
+     * (#1742).
+     *
+     * @since 2.24.1
+     * @var string[]
+     */
+    private const THEME_TITLE_FILTERS = ['elegant_titles_filter'];
+
+    /**
+     * Take the theme's title filters off when ThinkRank sets the title.
+     *
+     * Runs on `wp`, after initialize_current_context(), so it knows whether
+     * ThinkRank has a title for this request. Where it has none (metas off for
+     * the content type, or nothing to build one from), the theme keeps its
+     * title, the same as without ThinkRank.
+     *
+     * @since 2.24.1
+     * @return void
+     */
+    public function release_theme_document_title(): void {
+        $hooked = [];
+        foreach (self::THEME_TITLE_FILTERS as $callback) {
+            $priority = has_filter('pre_get_document_title', $callback);
+            if (false !== $priority) {
+                $hooked[$callback] = (int) $priority;
+            }
+        }
+
+        if ([] === $hooked || null === $this->resolve_document_title()) {
+            return;
+        }
+
+        foreach ($hooked as $callback => $priority) {
+            remove_filter('pre_get_document_title', $callback, $priority);
+        }
     }
 
     /**

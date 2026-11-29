@@ -9,6 +9,7 @@
 
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import { effectiveUrlPattern, urlPatternMissingType } from './validators';
 
 /**
  * The URL of a sitemap document's styled HTML view (#1606).
@@ -154,11 +155,24 @@ export const loadSettings = async (ctx) => {
  * @param {Object} settings Full sitemap settings object to persist.
  */
 export const saveSettingsObject = async (settings) => {
+	// The filename field keeps what was typed. Store it as the files use it,
+	// and leave it out while it lacks {type}: the server refuses that, and a
+	// switch flipped mid-edit would fail with it. Settings are stored per
+	// key, so a left-out key keeps its saved value.
+	const payload = { ...settings };
+	if (urlPatternMissingType(payload.custom_url_pattern)) {
+		delete payload.custom_url_pattern;
+	} else if ('custom_url_pattern' in payload) {
+		payload.custom_url_pattern = effectiveUrlPattern(
+			payload.custom_url_pattern
+		);
+	}
+
 	const response = await apiFetch({
 		path: '/thinkrank/v1/sitemap/settings',
 		method: 'POST',
 		data: {
-			settings,
+			settings: payload,
 			context_type: 'site',
 		},
 	});

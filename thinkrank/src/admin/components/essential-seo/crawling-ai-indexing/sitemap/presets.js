@@ -9,6 +9,7 @@
 
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
+import { effectiveUrlPattern } from './validators';
 
 /**
  * Get default sitemap settings
@@ -54,8 +55,10 @@ export const getDefaultSettings = () => ({
  * @param settings
  */
 export const applyUrlPattern = (type, settings) => {
-	const pattern = settings.custom_url_pattern || 'sitemap-{type}.xml';
-	const filename = pattern.replace('{type}', type);
+	const filename = effectiveUrlPattern(settings.custom_url_pattern).replace(
+		'{type}',
+		type
+	);
 	return filename.startsWith('/') ? filename : '/' + filename;
 };
 

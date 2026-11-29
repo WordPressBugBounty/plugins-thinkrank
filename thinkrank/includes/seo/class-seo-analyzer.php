@@ -50,6 +50,15 @@ class SEO_Analyzer {
     private const ANSWER_HOWTO_NAME = 'thinkrank-howto';
 
     /**
+     * Setting keys that arm another producer's FAQPage in a stored Elementor
+     * tree: Elementor's own accordions (classic and V4 atomic) and Essential
+     * Addons' Advanced Accordion. Only a pre-filter for the site-wide query;
+     * Schema_Graph decides whether the FAQPage is printed (#1607). Bricks is
+     * read through the content sample, as ThinkRank's own Bricks element is.
+     */
+    private const THIRD_PARTY_FAQ_MARKERS = ['"faq_schema"', 'eael_adv_accordion_faq_schema_show'];
+
+    /**
      * Element names page builders give their own accordion / FAQ widgets.
      *
      * Detection used to recognise ThinkRank's surfaces only, so an FAQ built
@@ -3177,7 +3186,7 @@ class SEO_Analyzer {
         if (!empty($meta_keys)) {
             $meta_clauses = [];
             $meta_values  = [];
-            foreach ($markers as $marker) {
+            foreach (array_merge($markers, self::THIRD_PARTY_FAQ_MARKERS) as $marker) {
                 $meta_clauses[] = 'pm.meta_value LIKE %s';
                 $meta_values[]  = '%' . $wpdb->esc_like($marker) . '%';
             }
@@ -3224,7 +3233,8 @@ class SEO_Analyzer {
     }
 
     /**
-     * Whether one post carries a ThinkRank FAQ or How-To that emits schema.
+     * Whether one post carries a ThinkRank FAQ or How-To that emits schema,
+     * or a FAQPage another producer prints (#1607).
      *
      * Four surfaces, because `Schema_Graph` collects from four: the Gutenberg
      * block in `post_content`, the Elementor widget, the Bricks element and the
@@ -3300,7 +3310,14 @@ class SEO_Analyzer {
             }
         }
 
-        return false;
+        // A FAQPage printed by the page builder or another plugin is answer
+        // schema too, and asking the owner to add ThinkRank's FAQ beside it
+        // would publish the same questions twice (#1607).
+        $post = get_post($post_id);
+
+        return $post instanceof \WP_Post
+            && class_exists('ThinkRank\\Frontend\\Schema_Graph')
+            && \ThinkRank\Frontend\Schema_Graph::has_third_party_faqpage($post);
     }
 
     /**

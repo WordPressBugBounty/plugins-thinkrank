@@ -151,7 +151,7 @@ export default function ColorPicker({
 					<button
 						type="button"
 						onClick={() => onChange('')}
-						className="tr-text-xs tr-text-brand tr-bg-transparent tr-border-0 tr-cursor-pointer tr-p-0 hover:tr-underline"
+						className="tr-shrink-0 tr-text-xs tr-text-brand tr-bg-transparent tr-border-0 tr-cursor-pointer tr-p-0 hover:tr-underline"
 					>
 						{__('Reset', 'thinkrank')}
 					</button>

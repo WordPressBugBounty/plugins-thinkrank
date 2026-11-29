@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ThinkRank\Abilities\Settings;
 
 use ThinkRank\Abilities\Ability_Base;
+use ThinkRank\SEO\Robots_Noindex_Conflicts;
 use ThinkRank\SEO\Site_Identity_Manager;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -26,7 +27,7 @@ class Get_Robots_Txt extends Ability_Base {
 	public function __construct() {
 		$this->id          = 'thinkrank/get-robots-txt';
 		$this->label       = __( 'Get ThinkRank Robots.txt', 'thinkrank' );
-		$this->description = __( 'Retrieve the ThinkRank robots.txt: both the stored custom override (may be empty) and the "rendered" content actually served to crawlers, which includes the auto-generated default rules when no override is set. Use update-robots-txt to replace it.', 'thinkrank' );
+		$this->description = __( 'Retrieve the ThinkRank robots.txt: both the stored custom override (may be empty) and the "rendered" content actually served to crawlers, which includes the auto-generated default rules when no override is set. Also lists noindex pages that robots.txt blocks, whose noindex search engines therefore never read. Use update-robots-txt to replace it.', 'thinkrank' );
 	}
 
 	/**
@@ -83,6 +84,10 @@ class Get_Robots_Txt extends Ability_Base {
 					'type'        => 'string',
 					'description' => __( 'Origin of the served content: "file" (physical robots.txt in the web root), "custom" (stored override), "generated" (auto-generated defaults), or "wordpress" (management disabled).', 'thinkrank' ),
 				],
+				'noindex_conflicts' => [
+					'type'        => 'object',
+					'description' => __( 'Pages set to noindex that the served robots.txt stops Googlebot or Bingbot crawling, so the noindex is never read and the URL can still be listed. Checks posts and terms with their own robots setting and the latest items of each public content type. "items" holds up to 20, each with the crawler and the Disallow rule that blocks it; "total" counts all found.', 'thinkrank' ),
+				],
 			],
 		];
 	}
@@ -104,6 +109,7 @@ class Get_Robots_Txt extends Ability_Base {
 			'rendered'   => (string) $effective['content'],
 			'is_default' => (bool) $effective['is_default'],
 			'source'     => (string) $effective['source'],
+			'noindex_conflicts' => ( new Robots_Noindex_Conflicts() )->find(),
 		];
 	}
 }

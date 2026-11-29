@@ -2128,8 +2128,9 @@ class Database_Schema {
      *
      * Daily aggregate counters only — one row per (day, kind, source, path).
      * `kind` is 'referral' (human visit from an AI platform), 'crawler' (AI
-     * bot user-agent), or 'baseline' (all human pageviews, for the share-of-
-     * traffic figure). No IPs, no user agents, no per-visit rows: aggregates
+     * bot user-agent), 'baseline' (human pageviews PHP rendered, for the
+     * share-of-traffic figure), 'markdown' (a page served as Markdown) or
+     * 'recovered' (an AI referral counted on a cached page, #1588). No IPs, no user agents, no per-visit rows: aggregates
      * keep the table small and the feature privacy-clean.
      *
      * @since 1.27.0

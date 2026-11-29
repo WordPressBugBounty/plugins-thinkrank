@@ -10,6 +10,8 @@
 
 import { __ } from '@wordpress/i18n';
 
+export const DEFAULT_URL_PATTERN = 'sitemap-{type}.xml';
+
 /**
  * Route input validation to type-specific validators
  * @param key
@@ -61,7 +63,9 @@ export const validateExcludeList = (value) => {
  * @param value
  */
 export const validateUrlPattern = (value) => {
-	if (!value || typeof value !== 'string') return 'sitemap-{type}.xml';
+	// Empty is allowed while typing: the field shows its placeholder and the
+	// server stores the default for it.
+	if (!value || typeof value !== 'string') return '';
 
 	const cleaned = value.replace(/<[^>]*>/g, '');
 
@@ -82,14 +86,38 @@ export const validateUrlPattern = (value) => {
 		);
 	}
 
-	if (!cleaned.includes('{type}')) {
-		throw new Error(
-			__('URL pattern must contain {type} placeholder', 'thinkrank')
-		);
-	}
-
-	return cleaned.endsWith('.xml') ? cleaned : cleaned + '.xml';
+	// A missing {type} and a missing .xml are not refused here. This runs on
+	// every keystroke, so refusing a half-typed value kept it out of the
+	// field, and appending .xml put one after every character typed. The
+	// field warns about {type} and Save waits for it, and the stored value
+	// gets its .xml from effectiveUrlPattern() and from the server.
+	return cleaned;
 };
+
+/**
+ * The filename pattern the sitemaps are built from: the default when the
+ * field is empty, with no leading slash and always ending in .xml, as the
+ * server stores it.
+ *
+ * @param {string} value Pattern as typed.
+ * @return {string} Pattern used for file names.
+ */
+export const effectiveUrlPattern = (value) => {
+	const pattern =
+		String(value || '').replace(/^\/+/, '') || DEFAULT_URL_PATTERN;
+	return pattern.endsWith('.xml') ? pattern : pattern + '.xml';
+};
+
+/**
+ * Whether a typed pattern lacks {type}, so every sitemap would get the same
+ * file name. An empty field is not missing it: it falls back to the default.
+ *
+ * @param {string} value Pattern as typed.
+ * @return {boolean} True when {type} is missing.
+ */
+export const urlPatternMissingType = (value) =>
+	'' !== String(value || '').replace(/^\/+/, '') &&
+	!String(value).includes('{type}');
 
 /**
  * Validate links per sitemap

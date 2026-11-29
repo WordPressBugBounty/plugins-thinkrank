@@ -14,6 +14,7 @@ import { SkeletonCard } from '../ui';
 
 // Import sub-components (following Schema tab pattern)
 import RobotsManagement from './crawling-ai-indexing/RobotsManagement';
+import RobotsNoindexConflicts from './crawling-ai-indexing/RobotsNoindexConflicts';
 import SitemapGeneration from './crawling-ai-indexing/sitemap';
 import LLMsAIIndexing from './crawling-ai-indexing/LLMsAIIndexing';
 import GlobalRobotMeta from './crawling-ai-indexing/GlobalRobotMeta';
@@ -67,7 +68,12 @@ const CrawlingAIIndexingTab = ({
 			{(() => {
 				switch (activeSubSection) {
 					case 'robots-management':
-						return <RobotsManagement onNavigate={onNavigate} />;
+						return (
+							<>
+								<RobotsNoindexConflicts />
+								<RobotsManagement onNavigate={onNavigate} />
+							</>
+						);
 					case 'xml-sitemap':
 						return <SitemapGeneration onNavigate={onNavigate} />;
 					case 'llms-ai-indexing':

@@ -68,13 +68,17 @@ final class Ai_Search_Section implements Email_Report_Section_Interface {
 
         $prev_sessions = (int) ($previous['ai_sessions'] ?? 0);
         $prev_baseline = (int) ($previous['baseline'] ?? 0);
+        // The share compares AI visits on rendered pages with the baseline,
+        // never every AI visit: the beacon also counts AI visits on cached
+        // pages, which the baseline cannot see (#1588).
+        $prev_rendered = (int) ($previous['ai_sessions_rendered'] ?? $prev_sessions);
 
         return [
             'ai_sessions'   => (int) ($current['ai_sessions'] ?? 0),
             'baseline'      => (int) ($current['baseline'] ?? 0),
             'ai_share'      => (float) ($current['ai_share'] ?? 0.0),
             'prev_sessions' => $prev_baseline > 0 || $prev_sessions > 0 ? $prev_sessions : null,
-            'prev_share'    => $prev_baseline > 0 ? round($prev_sessions / $prev_baseline * 100, 1) : null,
+            'prev_share'    => $prev_baseline > 0 ? round($prev_rendered / $prev_baseline * 100, 1) : null,
             'platforms'     => is_array($current['platforms'] ?? null) ? $current['platforms'] : [],
             'crawler_hits'  => (int) array_sum(array_map('intval', is_array($current['crawlers'] ?? null) ? $current['crawlers'] : [])),
             'llms_txt'      => !empty($current['llms_txt']),
