@@ -50,7 +50,7 @@ class Snippets_Endpoint {
     /**
      * API namespace.
      */
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Route base.
@@ -104,7 +104,7 @@ class Snippets_Endpoint {
      * @return void
      */
     public function register_routes(): void {
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE, [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE, [
             [
                 'methods'             => 'GET',
                 'callback'            => [$this, 'list_snippets'],
@@ -172,7 +172,7 @@ class Snippets_Endpoint {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE . '/duplicates', [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE . '/duplicates', [
             'methods'             => 'GET',
             'callback'            => [$this, 'list_duplicates'],
             'permission_callback' => [$this, 'check_permissions'],
@@ -184,7 +184,7 @@ class Snippets_Endpoint {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE . '/(?P<id>\d+)/generate', [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE . '/(?P<id>\d+)/generate', [
             'methods'             => 'POST',
             'callback'            => [$this, 'generate_suggestion'],
             'permission_callback' => [$this, 'check_permissions'],
@@ -567,6 +567,14 @@ class Snippets_Endpoint {
             if (array_key_exists($key, $original) && 'focus_keyword' !== $key) {
                 $fields[$field . '__orig'] = (string) $original[$key];
             }
+        }
+
+        // The table edits the primary keyword only. The shared writer takes
+        // a single keyword as the whole list, so send the post's full list
+        // with the primary swapped in and keep its secondary keywords (#1759).
+        if (isset($fields['thinkrank_focus_keyword'])) {
+            $fields['thinkrank_focus_keywords'] = Focus_Keywords::with_primary($post_id, $fields['thinkrank_focus_keyword']);
+            unset($fields['thinkrank_focus_keyword']);
         }
 
         if (empty($fields)) {

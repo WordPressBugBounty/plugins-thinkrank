@@ -244,6 +244,9 @@ const useImportWorkflow = (plugin, initialSnapshot = null) => {
 				let totalFailed = 0;
 				let totalKeywordsTruncated = 0;
 				let totalProRequired = 0;
+				// Records that kept a ThinkRank value over the source's (#1773).
+				let totalKept = 0;
+				const keptSample = [];
 				const rejectedSample = [];
 				let totalRejected = 0;
 				let schemaTotals = EMPTY_SCHEMA_TOTALS;
@@ -311,6 +314,16 @@ const useImportWorkflow = (plugin, initialSnapshot = null) => {
 						// snapshot, and items Pro refused. Neither is
 						// "skipped", so they are counted on their own.
 						totalProRequired += result.pro_required || 0;
+						// An import never overwrites a value ThinkRank holds.
+						// Where the source disagreed, its value stayed behind,
+						// so the run names those records rather than finish
+						// as if everything came across.
+						totalKept += result.kept || 0;
+						(result.kept_sample || []).forEach((item) => {
+							if (keptSample.length < 10) {
+								keptSample.push(item);
+							}
+						});
 						totalRejected += result.rejected || 0;
 						(result.rejected_sample || []).forEach((reason) => {
 							if (rejectedSample.length < 10) {
@@ -353,6 +366,8 @@ const useImportWorkflow = (plugin, initialSnapshot = null) => {
 							failed: totalFailed,
 							keywordsTruncated: totalKeywordsTruncated,
 							proRequired: totalProRequired,
+							kept: totalKept,
+							keptSample: [...keptSample],
 							rejected: totalRejected,
 							rejectedSample: [...rejectedSample],
 							schema: schemaTotals,

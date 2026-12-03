@@ -101,6 +101,49 @@ const StepHeader = ({ number, title }) => (
  * @param {Object}   props.snapshot  Existing snapshot manifest (if any)
  * @param {Function} props.onRefresh Callback to refresh detection data
  */
+
+/**
+ * Readable names for the fields an import can keep (#1773).
+ */
+const KEPT_FIELD_LABELS = {
+	seo_title: __('SEO title', 'thinkrank'),
+	meta_description: __('meta description', 'thinkrank'),
+	focus_keyword: __('focus keyword', 'thinkrank'),
+	canonical_url: __('canonical URL', 'thinkrank'),
+	og_title: __('Facebook title', 'thinkrank'),
+	og_description: __('Facebook description', 'thinkrank'),
+	og_image: __('Facebook image', 'thinkrank'),
+	twitter_title: __('X title', 'thinkrank'),
+	twitter_description: __('X description', 'thinkrank'),
+	twitter_image: __('X image', 'thinkrank'),
+	schema_type: __('schema type', 'thinkrank'),
+	primary_category: __('primary category', 'thinkrank'),
+};
+
+/**
+ * One line of the kept-values list: the item and the fields it kept.
+ *
+ * @param {Object}   item           A kept_sample entry from the migrate route.
+ * @param {number}   item.object_id Post, term or user id.
+ * @param {string}   item.label     Its title or name, '' when it has none.
+ * @param {string[]} item.fields    Canonical field keys that were kept.
+ * @return {string} Line text.
+ */
+export const keptItemLine = (item) => {
+	const name =
+		item.label ||
+		sprintf(
+			/* translators: %d: post, term or user id. */
+			__('#%d', 'thinkrank'),
+			item.object_id
+		);
+	const fields = (item.fields || [])
+		.map((key) => KEPT_FIELD_LABELS[key] || key.replace(/_/g, ' '))
+		.join(', ');
+
+	return fields ? `${name}: ${fields}` : name;
+};
+
 const PluginImportCard = ({ plugin, snapshot, onRefresh }) => {
 	const { plugin: pluginSlug, plugin_name: pluginName, counts } = plugin;
 
@@ -170,7 +213,9 @@ const PluginImportCard = ({ plugin, snapshot, onRefresh }) => {
 		} else if (
 			prev === STATES.MIGRATING &&
 			state === STATES.MIGRATION_COMPLETE &&
-			(progress.proRequired > 0 || progress.rejected > 0)
+			(progress.proRequired > 0 ||
+				progress.rejected > 0 ||
+				progress.kept > 0)
 		) {
 			// Some items were not written (they need Pro, or Pro refused
 			// them). The card spells out which; the toast must not call the
@@ -206,6 +251,7 @@ const PluginImportCard = ({ plugin, snapshot, onRefresh }) => {
 		progress.failed,
 		progress.proRequired,
 		progress.rejected,
+		progress.kept,
 	]);
 
 	const handleTypeToggle = useCallback((type) => {
@@ -508,6 +554,46 @@ const PluginImportCard = ({ plugin, snapshot, onRefresh }) => {
 										<p className="tr-m-0 tr-mt-1">
 											{schemaNote}
 										</p>
+									)}
+								</Alert>
+							</div>
+						)}
+					{!error &&
+						state === STATES.MIGRATION_COMPLETE &&
+						progress.kept > 0 && (
+							<div className="tr-mt-3">
+								<Alert
+									variant="info"
+									title={__(
+										'Some values were kept',
+										'thinkrank'
+									)}
+								>
+									<p className="tr-m-0">
+										{sprintf(
+											/* translators: 1: number of items, 2: source plugin name. */
+											_n(
+												'%1$s item already had its own ThinkRank values, so they were kept and the different values from %2$s were not imported. Copy them over by hand if you want them.',
+												'%1$s items already had their own ThinkRank values, so they were kept and the different values from %2$s were not imported. Copy them over by hand if you want them.',
+												progress.kept,
+												'thinkrank'
+											),
+											Number(
+												progress.kept
+											).toLocaleString(),
+											pluginName
+										)}
+									</p>
+									{progress.keptSample?.length > 0 && (
+										<ul className="tr-list-disc tr-pl-5 tr-mt-1 tr-mb-0">
+											{progress.keptSample.map((item) => (
+												<li
+													key={`${item.object_type}-${item.object_id}`}
+												>
+													{keptItemLine(item)}
+												</li>
+											))}
+										</ul>
 									)}
 								</Alert>
 							</div>

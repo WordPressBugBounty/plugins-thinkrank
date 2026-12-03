@@ -84,7 +84,7 @@
 		$display.after($input);
 
 		// Focus input and select text
-		$input.focus().select();
+		$input.trigger('focus').trigger('select');
 
 		// Handle Enter key to save
 		$input.on('keydown', function (e) {
@@ -171,7 +171,7 @@
 					);
 
 					// Re-enable input for retry
-					$input.prop('disabled', false).focus();
+					$input.prop('disabled', false).trigger('focus');
 				}
 			},
 			error(xhr, status, error) {
@@ -179,7 +179,7 @@
 				showError($item, thinkrankFocusKeyword.i18n.error);
 
 				// Re-enable input for retry
-				$input.prop('disabled', false).focus();
+				$input.prop('disabled', false).trigger('focus');
 			},
 			complete() {
 				$item.removeClass('is-saving');

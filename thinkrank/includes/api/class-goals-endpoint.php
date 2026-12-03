@@ -37,7 +37,7 @@ class Goals_Endpoint {
     /**
      * API namespace.
      */
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Registry.
@@ -59,7 +59,7 @@ class Goals_Endpoint {
      * @return void
      */
     public function register_routes(): void {
-        register_rest_route(self::NAMESPACE, '/goals', [
+        register_rest_route(self::REST_NAMESPACE, '/goals', [
             'methods'             => 'GET',
             'callback'            => [$this, 'get_goals'],
             'permission_callback' => [$this, 'check_permissions'],
@@ -71,7 +71,7 @@ class Goals_Endpoint {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/goals/mark', [
+        register_rest_route(self::REST_NAMESPACE, '/goals/mark', [
             'methods'             => 'POST',
             'callback'            => [$this, 'mark_goal'],
             'permission_callback' => [$this, 'check_permissions'],

@@ -46,7 +46,7 @@ if (!defined('ABSPATH')) {
  */
 class Title_Experiments_Endpoint {
 
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     private const BASE = 'title-experiments';
 
@@ -84,13 +84,13 @@ class Title_Experiments_Endpoint {
             ],
         ];
 
-        register_rest_route(self::NAMESPACE, '/' . self::BASE, [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::BASE, [
             'methods'             => 'GET',
             'callback'            => [$this, 'list_experiments'],
             'permission_callback' => [$this, 'can_view_list'],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/' . self::BASE . '/(?P<id>\d+)', [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::BASE . '/(?P<id>\d+)', [
             [
                 'methods'             => 'GET',
                 'callback'            => [$this, 'get_experiment'],
@@ -127,7 +127,7 @@ class Title_Experiments_Endpoint {
         ]);
 
         foreach (['stop', 'apply', 'suggest'] as $action) {
-            register_rest_route(self::NAMESPACE, '/' . self::BASE . '/(?P<id>\d+)/' . $action, [
+            register_rest_route(self::REST_NAMESPACE, '/' . self::BASE . '/(?P<id>\d+)/' . $action, [
                 'methods'             => 'POST',
                 'callback'            => [$this, $action . '_experiment'],
                 'permission_callback' => [$this, 'can_edit_post'],

@@ -313,7 +313,12 @@ final class Mcp_Audit {
 		$schema = $ability->get_input_schema();
 		$input  = Mcp_Audit_Snapshot::fit( $input, $schema );
 
-		if ( method_exists( $ability, 'validate_input' ) ) {
+		// From WordPress 7.2 execute() normalizes, validates and sanitizes its
+		// input through prepare_input(), so that is the check that says whether
+		// the revert would be accepted. The stored arguments stay as built.
+		if ( method_exists( $ability, 'prepare_input' ) ) {
+			$valid = $ability->prepare_input( $input );
+		} elseif ( method_exists( $ability, 'validate_input' ) ) {
 			$valid = $ability->validate_input( $input );
 		} elseif ( function_exists( 'rest_validate_value_from_schema' ) && is_array( $schema ) && [] !== $schema ) {
 			$valid = rest_validate_value_from_schema( $input, $schema, 'input' );

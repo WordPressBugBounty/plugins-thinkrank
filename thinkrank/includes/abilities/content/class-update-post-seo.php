@@ -13,6 +13,7 @@ use ThinkRank\Abilities\Ability_Base;
 use ThinkRank\Admin\Metabox_Manager;
 use ThinkRank\Frontend\Schema_Graph;
 use ThinkRank\SEO\Experiments\Title_Experiments;
+use ThinkRank\SEO\Focus_Keywords;
 use ThinkRank\SEO\Object_Redirect;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -63,10 +64,14 @@ class Update_Post_Seo extends Ability_Base {
 							'enum'        => Object_Redirect::TYPES,
 							'description' => __( 'Redirect status code. When left out, an existing redirect keeps its code and a new one is 301.', 'thinkrank' ),
 						],
-						'focus_keyword'        => [ 'type' => 'string' ],
+						'focus_keyword'        => [
+							'type'        => 'string',
+							'description' => __( 'The primary focus keyword. The post\'s other focus keywords are kept; an empty string removes the primary and the next keyword takes its place. Ignored when focus_keywords is also passed.', 'thinkrank' ),
+						],
 						'focus_keywords'       => [
-							'type'  => 'array',
-							'items' => [ 'type' => 'string' ],
+							'type'        => 'array',
+							'items'       => [ 'type' => 'string' ],
+							'description' => __( 'The full focus keyword list, primary first. Replaces the stored list.', 'thinkrank' ),
 						],
 						'robots_meta_enabled'  => [ 'type' => 'boolean' ],
 						'robots_meta'          => [ 'type' => 'object' ],
@@ -251,7 +256,6 @@ class Update_Post_Seo extends Ability_Base {
 			'description'         => 'thinkrank_meta_description',
 			'canonical_url'       => 'thinkrank_canonical_url',
 			'redirect_url'        => 'thinkrank_redirect_url',
-			'focus_keyword'       => 'thinkrank_focus_keyword',
 			'og_title'            => 'thinkrank_og_title',
 			'og_description'      => 'thinkrank_og_description',
 			'og_image'            => 'thinkrank_og_image',
@@ -275,6 +279,11 @@ class Update_Post_Seo extends Ability_Base {
 
 		if ( array_key_exists( 'focus_keywords', $settings ) && is_array( $settings['focus_keywords'] ) ) {
 			$fields['thinkrank_focus_keywords'] = (string) wp_json_encode( array_values( $settings['focus_keywords'] ) );
+		} elseif ( array_key_exists( 'focus_keyword', $settings ) ) {
+			// A single keyword is the primary only. Passed on as it is, the
+			// shared writer would store it as the whole list and drop every
+			// secondary keyword (#1759).
+			$fields['thinkrank_focus_keywords'] = (string) wp_json_encode( Focus_Keywords::with_primary( (int) $post_id, (string) $settings['focus_keyword'] ) );
 		}
 
 		$has_robots = array_key_exists( 'robots_meta', $settings ) || array_key_exists( 'advanced_robots_meta', $settings );

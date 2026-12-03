@@ -307,6 +307,11 @@ class Snapshot_Migrator {
         // and posts whose source schema had no ThinkRank equivalent (#1286).
         $schema_staged = 0;
         $schema_unsupported = [];
+        // Records where ThinkRank already held a different value for a field
+        // the source also has. An import never overwrites, so the source's
+        // value was left behind; counted so the run can say so (#1773).
+        $kept = 0;
+        $kept_sample = [];
 
         foreach ($chunk as $record) {
             $object_id = (int) ($record['object_id'] ?? 0);
@@ -336,6 +341,7 @@ class Snapshot_Migrator {
             }
 
             $record_had_writes = false;
+            $record_kept = [];
             $unwritten_before = self::unwritten_total($unwritten);
 
             // Collect focus keywords (primary + secondary) to seed the Pro
@@ -395,6 +401,9 @@ class Snapshot_Migrator {
                     // Never overwrite existing ThinkRank data
                     $existing = get_post_meta($object_id, $thinkrank_key, true);
                     if ($existing !== '' && $existing !== false && $existing !== null) {
+                        if (self::differs_from_existing($existing, $value)) {
+                            $record_kept[] = $canonical_key;
+                        }
                         continue;
                     }
 
@@ -403,6 +412,9 @@ class Snapshot_Migrator {
                 } elseif ($object_type === 'term') {
                     $existing = get_term_meta($object_id, $thinkrank_key, true);
                     if ($existing !== '' && $existing !== false && $existing !== null) {
+                        if (self::differs_from_existing($existing, $value)) {
+                            $record_kept[] = $canonical_key;
+                        }
                         continue;
                     }
 
@@ -411,6 +423,9 @@ class Snapshot_Migrator {
                 } elseif ($object_type === 'user') {
                     $existing = get_user_meta($object_id, $thinkrank_key, true);
                     if ($existing !== '' && $existing !== false && $existing !== null) {
+                        if (self::differs_from_existing($existing, $value)) {
+                            $record_kept[] = $canonical_key;
+                        }
                         continue;
                     }
 
@@ -509,6 +524,18 @@ class Snapshot_Migrator {
                 $sitemap_excluded[] = $object_id;
             }
 
+            if ($record_kept !== []) {
+                $kept++;
+                if (count($kept_sample) < 10) {
+                    $kept_sample[] = [
+                        'object_id'   => $object_id,
+                        'object_type' => $object_type,
+                        'label'       => $this->object_label($object_type, $object_id),
+                        'fields'      => $record_kept,
+                    ];
+                }
+            }
+
             if ($record_had_writes) {
                 // Write audit trail
                 if ($object_type === 'post') {
@@ -519,10 +546,11 @@ class Snapshot_Migrator {
                     update_user_meta($object_id, '_thinkrank_imported_from', $source_plugin);
                 }
                 $processed++;
-            } elseif (self::unwritten_total($unwritten) === $unwritten_before) {
+            } elseif ($record_kept === [] && self::unwritten_total($unwritten) === $unwritten_before) {
                 // `skipped` means "nothing to do". A record whose only content
                 // needs Pro, or was refused by it, had something to do and is
-                // reported under those counts instead (#925).
+                // reported under those counts instead (#925), and so is one
+                // whose values were all kept over the source's (#1773).
                 $skipped++;
             }
         }
@@ -555,6 +583,7 @@ class Snapshot_Migrator {
         return array_merge([
             'status'          => $has_more ? 'processing' : 'complete',
             'message'         => sprintf('Migrated %d records, skipped %d (page %d)', $processed, $skipped, $page)
+                . ($kept > 0 ? sprintf('; kept existing ThinkRank values on %d', $kept) : '')
                 . self::describe_unwritten($unwritten),
             'has_more'        => $has_more,
             'page'            => $page,
@@ -573,7 +602,57 @@ class Snapshot_Migrator {
             // can say so, alongside the types it could not take at all.
             'schema_staged'      => $schema_staged,
             'schema_unsupported' => $schema_unsupported,
+            // Records that kept a ThinkRank value the source disagreed with,
+            // and which fields, so the run is not reported as clean (#1773).
+            // Overlaps `processed` when the record also had fields written.
+            'kept'               => $kept,
+            'kept_sample'        => $kept_sample,
         ], self::unwritten_fields($unwritten));
+    }
+
+    /**
+     * Whether a source value differs from the ThinkRank value an import keeps.
+     *
+     * Compared as preview_chunk() does, so the run and the preview agree on
+     * what counts as a conflict. An identical value is not one: a second
+     * import of the same data has lost nothing.
+     *
+     * @since 2.25.1
+     *
+     * @param mixed $existing Stored ThinkRank value.
+     * @param mixed $value    Source value.
+     * @return bool
+     */
+    private static function differs_from_existing($existing, $value): bool {
+        $source = is_scalar($value) ? (string) $value : (string) wp_json_encode($value);
+        $stored = is_scalar($existing) ? (string) $existing : (string) wp_json_encode($existing);
+
+        return $stored !== $source;
+    }
+
+    /**
+     * A name for an object, for the list of kept values.
+     *
+     * @since 2.25.1
+     *
+     * @param string $object_type post, term or user.
+     * @param int    $object_id   Object id.
+     * @return string Title, term name or display name; '' when there is none.
+     */
+    private function object_label(string $object_type, int $object_id): string {
+        if ($object_type === 'post') {
+            return (string) get_the_title($object_id);
+        }
+        if ($object_type === 'term') {
+            $term = get_term($object_id);
+            return $term instanceof \WP_Term ? (string) $term->name : '';
+        }
+        if ($object_type === 'user') {
+            $user = get_userdata($object_id);
+            return $user ? (string) $user->display_name : '';
+        }
+
+        return '';
     }
 
     /**
@@ -2398,6 +2477,26 @@ class Snapshot_Migrator {
             ];
         }
 
+        // Source rows the exporter could not read or tie to a post (Squirrly's
+        // qss table, #1758). Their SEO is not in the snapshot, so say so
+        // rather than finish as if every post came across.
+        $unreadable_rows = (int) ($extended['unreadable_rows'] ?? 0);
+        if ($unreadable_rows > 0) {
+            $this->settings_notices[] = [
+                'key'     => 'unreadable_rows',
+                'message' => sprintf(
+                    /* translators: %d: number of source rows that were not imported */
+                    _n(
+                        '%d SEO entry in the plugin you migrated from could not be read or matched to a post, so it was not imported. Check those posts\' titles and descriptions by hand.',
+                        '%d SEO entries in the plugin you migrated from could not be read or matched to a post, so they were not imported. Check those posts\' titles and descriptions by hand.',
+                        $unreadable_rows,
+                        'thinkrank'
+                    ),
+                    $unreadable_rows
+                ),
+            ];
+        }
+
         // News/Video sitemap post types into Pro's Publisher Sitemaps.
         if ($this->migrate_publisher_sitemaps($extended, $unwritten)) {
             $processed++;
@@ -4018,6 +4117,16 @@ class Snapshot_Migrator {
                     ];
                     continue;
                 }
+                // Rows the export could not read (#1758): the source holds the
+                // only copy, so cleanup warns with how many.
+                if ($key === 'unreadable_rows') {
+                    $buckets[] = [
+                        'key'   => 'settings.unreadable_rows',
+                        'label' => (string) self::extended_bucket_label('unreadable_rows'),
+                        'count' => max(1, (int) $value),
+                    ];
+                    continue;
+                }
                 $buckets[] = [
                     'key'   => 'settings.' . $key,
                     'label' => self::extended_bucket_label((string) $key) ?? ucfirst(str_replace('_', ' ', (string) $key)),
@@ -4178,6 +4287,8 @@ class Snapshot_Migrator {
             'unmapped_settings'            => __('Other settings with no ThinkRank equivalent', 'thinkrank'),
             'object_schemas'               => __('Schema changes on individual pages', 'thinkrank'),
             'author_seo'                   => __('Robots, canonical and social settings of individual authors', 'thinkrank'),
+            // Squirrly (#1758).
+            'unreadable_rows'              => __('SEO entries that could not be read or matched to a post', 'thinkrank'),
         ];
 
         return $labels[$key] ?? null;

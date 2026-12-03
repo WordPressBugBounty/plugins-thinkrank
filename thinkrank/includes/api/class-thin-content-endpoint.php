@@ -36,7 +36,7 @@ class Thin_Content_Endpoint {
     /**
      * API namespace.
      */
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Route base.
@@ -49,7 +49,7 @@ class Thin_Content_Endpoint {
      * @return void
      */
     public function register_routes(): void {
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE, [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE, [
             'methods'             => 'GET',
             'callback'            => [$this, 'get_report'],
             'permission_callback' => [$this, 'check_permissions'],
@@ -61,7 +61,7 @@ class Thin_Content_Endpoint {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE . '/settings', [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE . '/settings', [
             [
                 'methods'             => 'GET',
                 'callback'            => [$this, 'get_settings'],

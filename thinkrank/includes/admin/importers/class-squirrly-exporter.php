@@ -105,6 +105,14 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
     private ?array $kind_counts = null;
 
     /**
+     * Post id => id of the qss row Squirrly reads for that post, cached for
+     * the request.
+     *
+     * @var array<int, int>|null
+     */
+    private ?array $current_row_ids = null;
+
+    /**
      * Constructor
      */
     public function __construct() {
@@ -171,6 +179,14 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
             }
 
             $post_id = $parsed['object_id'];
+
+            // A post can own several rows, one per URL an older Squirrly
+            // hashed it under (#1755). Only the one Squirrly reads is the
+            // post's SEO; the others are stale and would overwrite it.
+            if (($this->get_current_row_ids()[$post_id] ?? 0) !== (int) ($row['id'] ?? 0)) {
+                continue;
+            }
+
             $seo = $parsed['seo'];
 
             // Squirrly falls back to these postmeta keys when the row is
@@ -408,6 +424,9 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
                     'sitemap_settings'            => $this->normalize_sitemap($opts),
                     'instant_indexing_post_types' => $indexnow_types,
                     'focus_pages'                 => $this->fetch_focus_pages(),
+                    // qss rows that did not parse or name no post (#1758),
+                    // so the migration reports them instead of finishing clean.
+                    'unreadable_rows'             => $this->count_unreadable_rows(),
                     // Squirrly SEO Pack → "No Category Base" and its
                     // WooCommerce switches, kept in the same sq_options.
                     'permalinks'                  => [
@@ -1120,17 +1139,41 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
     /**
      * Classify one qss row by its serialized `post` column.
      *
+     * Both columns are read leniently (#1758): Squirrly has written rows
+     * slashed after serialization and rows whose declared string lengths
+     * are wrong, and a strict parse dropped them without a word. A row from
+     * an older Squirrly also carries post ID 0 and no post type; the post is
+     * then taken from the `post_id` Squirrly kept in `seo`, or from the
+     * row's URL.
+     *
+     * `readable` is false when a column holds data that still does not
+     * parse, or when such an old row names no post this site has, so the
+     * row can be counted instead of skipped silently.
+     *
      * @param array $row Table row (URL, post, seo)
-     * @return array{kind: string, object_id: int, post_type: string, taxonomy: string, seo: array}
+     * @return array{kind: string, object_id: int, post_type: string, taxonomy: string, seo: array, readable: bool}
      */
     private function classify_row(array $row): array {
-        $post = Safe_Unserializer::to_array($row['post'] ?? '');
-        $seo = Safe_Unserializer::to_array($row['seo'] ?? '');
+        $post_raw = (string) ($row['post'] ?? '');
+        $seo_raw = (string) ($row['seo'] ?? '');
+        $post = Safe_Unserializer::to_array_lenient($post_raw);
+        $seo = Safe_Unserializer::to_array_lenient($seo_raw);
+
+        $readable = ($post_raw === '' || $post !== []) && ($seo_raw === '' || $seo !== []);
 
         $id = (int) ($post['ID'] ?? 0);
         $post_type = (string) ($post['post_type'] ?? '');
         $term_id = (int) ($post['term_id'] ?? 0);
         $taxonomy = (string) ($post['taxonomy'] ?? '');
+
+        if (self::is_legacy_post_column($post)) {
+            $id = $this->resolve_legacy_post_id($seo, (string) ($row['URL'] ?? ''));
+            if ($id > 0) {
+                $post_type = (string) get_post_type($id);
+            } else {
+                $readable = false;
+            }
+        }
 
         $kind = 'other';
         $object_id = 0;
@@ -1154,12 +1197,108 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
             'post_type' => $post_type,
             'taxonomy'  => $taxonomy,
             'seo'       => $seo,
+            'readable'  => $readable,
         ];
     }
 
     /**
-     * A string field from the seo array; Squirrly stores NULL for anything
-     * never set.
+     * Whether a parsed `post` column is an older Squirrly's: ID 0, no post
+     * type and no term, so the row is tied to its post through `seo` or URL.
+     *
+     * @since 2.25.1
+     *
+     * @param array $post Parsed `post` column
+     * @return bool
+     */
+    private static function is_legacy_post_column(array $post): bool {
+        return $post !== []
+            && (int) ($post['ID'] ?? 0) === 0
+            && (string) ($post['post_type'] ?? '') === ''
+            && (int) ($post['term_id'] ?? 0) === 0;
+    }
+
+    /**
+     * The post an older qss row belongs to, when its `post` column says ID 0.
+     *
+     * @since 2.25.1
+     *
+     * @param array  $seo Parsed seo array
+     * @param string $url The row's URL column
+     * @return int Post id, or 0 when neither names a post on this site.
+     */
+    private function resolve_legacy_post_id(array $seo, string $url): int {
+        $id = (int) ($seo['post_id'] ?? 0);
+        if ($id > 0 && get_post($id) !== null) {
+            return $id;
+        }
+
+        return $url !== '' ? (int) url_to_postid($url) : 0;
+    }
+
+    /**
+     * qss rows that cannot be read or tied to anything, so the migration can
+     * say how many it left behind. Their ids are logged under WP_DEBUG.
+     *
+     * Walks the table in pages by id, since it reads the `seo` column too.
+     *
+     * @since 2.25.1
+     *
+     * @return int
+     */
+    private function count_unreadable_rows(): int {
+        if (!$this->table_exists()) {
+            return 0;
+        }
+
+        global $wpdb;
+
+        $table = $wpdb->prefix . self::TABLE;
+        $unreadable = [];
+        $last_id = 0;
+
+        do {
+            $rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is $wpdb->prefix plus a literal, and every value is passed as a placeholder replacement.
+                    "SELECT id, URL, post, seo FROM {$table} WHERE blog_id = %d AND id > %d ORDER BY id ASC LIMIT %d",
+                    get_current_blog_id(),
+                    $last_id,
+                    500
+                ),
+                ARRAY_A
+            );
+            $rows = is_array($rows) ? $rows : [];
+            $fetched = count($rows);
+
+            foreach ($rows as $row) {
+                $last_id = (int) $row['id'];
+                if (!$this->classify_row($row)['readable']) {
+                    $unreadable[] = $last_id;
+                }
+            }
+        } while ($fetched === 500);
+
+        if ($unreadable !== [] && defined('WP_DEBUG') && WP_DEBUG) {
+            // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Diagnostic only, WP_DEBUG-gated.
+            error_log('[ThinkRank] Squirrly import: qss rows that could not be read: ' . implode(', ', $unreadable));
+        }
+
+        return count($unreadable);
+    }
+
+    /**
+     * A string field from the seo array, as text; Squirrly stores NULL for
+     * anything never set.
+     *
+     * Squirrly stores its values already escaped for HTML: clearTitle() and
+     * clearDescription() run ent2ncr() and esc_html(), so `Lion's Mane |
+     * Brand` is saved as `Lion&#039;s Mane &#124; Brand`. Its own read API
+     * (SQ_Models_Api_Seo::decodeForRead()) decodes every stored field before
+     * handing it out. ThinkRank stores text and escapes on output, so the
+     * value is decoded the same way here; kept escaped, the editor showed the
+     * entities and counted each one as several characters (#1772).
+     *
+     * @since 2.25.1 Decodes HTML entities.
      *
      * @param array  $seo Parsed seo array
      * @param string $key Field
@@ -1170,7 +1309,7 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
         if (is_array($value) || is_object($value)) {
             return '';
         }
-        return trim((string) $value);
+        return trim(html_entity_decode((string) $value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     /**
@@ -1334,14 +1473,45 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
     /**
      * Row counts per kind (post/term/user/home), from the `post` column only.
      *
+     * `post` counts posts, not rows: the stale rows a post may carry
+     * (#1755) are never exported, so they are not promised either.
+     *
      * @return array
      */
     private function get_kind_counts(): array {
-        if ($this->kind_counts !== null) {
-            return $this->kind_counts;
+        if ($this->kind_counts === null) {
+            $this->scan_rows();
         }
 
+        return $this->kind_counts;
+    }
+
+    /**
+     * Post id => id of the one qss row Squirrly reads for that post.
+     *
+     * @since 2.25.1
+     *
+     * @return array<int, int>
+     */
+    private function get_current_row_ids(): array {
+        if ($this->current_row_ids === null) {
+            $this->scan_rows();
+        }
+
+        return $this->current_row_ids;
+    }
+
+    /**
+     * Walk the table's key columns once, filling the kind counts and the
+     * current row of every post.
+     *
+     * @since 2.25.1
+     *
+     * @return void
+     */
+    private function scan_rows(): void {
         $counts = ['post' => 0, 'term' => 0, 'user' => 0, 'home' => 0, 'other' => 0];
+        $rows = [];
 
         if ($this->table_exists()) {
             global $wpdb;
@@ -1349,19 +1519,177 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
             $table = $wpdb->prefix . self::TABLE;
             $rows = $wpdb->get_results(
                 // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is $wpdb->prefix plus a literal, and every value is passed as a placeholder replacement.
-                $wpdb->prepare("SELECT post FROM {$table} WHERE blog_id = %d", get_current_blog_id()),
+                $wpdb->prepare("SELECT id, URL, url_hash, post, date_time FROM {$table} WHERE blog_id = %d", get_current_blog_id()),
                 ARRAY_A
             );
+            $rows = $this->with_legacy_seo(is_array($rows) ? $rows : []);
 
-            foreach ((array) $rows as $row) {
-                $kind = $this->classify_row(['post' => $row['post'] ?? '', 'seo' => ''])['kind'];
-                $counts[$kind]++;
+            foreach ($rows as $row) {
+                $kind = $this->classify_row($row + ['seo' => ''])['kind'];
+                if ($kind !== 'post') {
+                    $counts[$kind]++;
+                }
             }
         }
 
+        $this->current_row_ids = $this->pick_current_rows($rows);
+        $counts['post'] = count($this->current_row_ids);
         $this->kind_counts = $counts;
+    }
 
-        return $counts;
+    /**
+     * The rows, with the `seo` column added to those from an older Squirrly.
+     *
+     * The scan reads only the key columns. An older row says post ID 0 and
+     * is tied to its post through the `post_id` in `seo`, or else its URL
+     * (#1758), and the export resolves it that way. The pick below has to
+     * resolve it the same way, or the row is never the post's current row
+     * and the export skips it. Only those rows' `seo` is read, in chunks.
+     *
+     * @since 2.25.1
+     *
+     * @param array[] $rows Rows with id and post.
+     * @return array[]
+     */
+    private function with_legacy_seo(array $rows): array {
+        $legacy = [];
+        foreach ($rows as $index => $row) {
+            if (self::is_legacy_post_column(Safe_Unserializer::to_array_lenient((string) ($row['post'] ?? '')))) {
+                $legacy[(int) ($row['id'] ?? 0)] = $index;
+            }
+        }
+
+        if ($legacy === []) {
+            return $rows;
+        }
+
+        global $wpdb;
+        $table = $wpdb->prefix . self::TABLE;
+
+        foreach (array_chunk(array_keys($legacy), 500) as $ids) {
+            $placeholders = implode(',', array_fill(0, count($ids), '%d'));
+            $found = $wpdb->get_results(
+                $wpdb->prepare(
+                    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name is $wpdb->prefix plus a literal; the id list is one %d placeholder per id.
+                    "SELECT id, seo FROM {$table} WHERE id IN ({$placeholders})",
+                    ...$ids
+                ),
+                ARRAY_A
+            );
+
+            foreach (is_array($found) ? $found : [] as $hit) {
+                $index = $legacy[(int) $hit['id']] ?? null;
+                if ($index !== null) {
+                    $rows[$index]['seo'] = (string) $hit['seo'];
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Pick, for every post, the qss row Squirrly itself reads.
+     *
+     * Squirrly 14 keys a post's row by md5 of its ID (md5 of post type plus
+     * ID for a custom post type) and rewrites the row's URL when the
+     * permalink changes, so a post normally has one row. Older versions
+     * keyed rows by URL, so a post whose slug changed, or a restored backup,
+     * can leave several rows with the same ID, some carrying another page's
+     * URL. Squirrly only ever shows the row under the post's current key;
+     * importing all of them let the last one by id win (#1755).
+     *
+     * The row under Squirrly's current key wins. Without one, the row whose
+     * URL is the post's current permalink wins, and failing that the most
+     * recently saved row. A static front page's row is stored as `home`;
+     * it takes part here so a stale `post` row carrying the front page's ID
+     * loses to it, though it is exported as the homepage, not as the post.
+     *
+     * @since 2.25.1
+     *
+     * @param array[] $rows Rows with id, URL, url_hash, post and date_time.
+     * @return array<int, int> Post id => row id, for posts whose winning row is a `post` row.
+     */
+    private function pick_current_rows(array $rows): array {
+        $candidates = [];
+
+        foreach ($rows as $row) {
+            // Read the row the way the export does (#1758): leniently, and
+            // with an older row tied to its post, or the export skips it.
+            $parsed = $this->classify_row($row + ['seo' => '']);
+            $kind = $parsed['kind'];
+            $id = $kind === 'post'
+                ? $parsed['object_id']
+                : (int) (Safe_Unserializer::to_array_lenient((string) ($row['post'] ?? ''))['ID'] ?? 0);
+
+            if ($id <= 0 || ($kind !== 'post' && $kind !== 'home')) {
+                continue;
+            }
+
+            $candidates[$id][] = [
+                'row_id'    => (int) ($row['id'] ?? 0),
+                'kind'      => $kind,
+                'url'       => (string) ($row['URL'] ?? ''),
+                'url_hash'  => strtolower((string) ($row['url_hash'] ?? '')),
+                'date_time' => (string) ($row['date_time'] ?? ''),
+            ];
+        }
+
+        $current = [];
+
+        foreach ($candidates as $post_id => $post_rows) {
+            $winner = $post_rows[0];
+
+            if (count($post_rows) > 1) {
+                $post_type = (string) get_post_type($post_id);
+                $keys = [md5((string) $post_id), md5($post_type . $post_id)];
+                $paths = [$this->url_path((string) get_permalink($post_id))];
+                if ((int) get_option('page_on_front') === $post_id) {
+                    $paths[] = $this->url_path(home_url('/'));
+                }
+
+                $best = null;
+                foreach ($post_rows as $candidate) {
+                    $rank = [
+                        in_array($candidate['url_hash'], $keys, true) ? 1 : 0,
+                        in_array($this->url_path($candidate['url']), $paths, true) ? 1 : 0,
+                        $candidate['date_time'],
+                        $candidate['row_id'],
+                    ];
+                    if ($best === null || $rank > $best) {
+                        $best = $rank;
+                        $winner = $candidate;
+                    }
+                }
+            }
+
+            if ($winner['kind'] === 'post') {
+                $current[$post_id] = $winner['row_id'];
+            }
+        }
+
+        return $current;
+    }
+
+    /**
+     * A URL reduced to the part that names the page: its path, without the
+     * trailing slash, plus its query (plain permalinks are `?page_id=2`).
+     * The host is dropped so a row saved before a domain move still matches.
+     *
+     * @since 2.25.1
+     *
+     * @param string $url URL
+     * @return string
+     */
+    private function url_path(string $url): string {
+        if ($url === '') {
+            return '';
+        }
+
+        $path = '/' . trim((string) wp_parse_url($url, PHP_URL_PATH), '/');
+        $query = (string) wp_parse_url($url, PHP_URL_QUERY);
+
+        return strtolower($query !== '' ? $path . '?' . $query : $path);
     }
 
     /**

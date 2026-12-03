@@ -522,7 +522,9 @@ class Export_Controller extends \WP_REST_Controller {
             return;
         }
 
-        fputcsv($handle, array_keys(self::CSV_COLUMNS));
+        // The escape character is passed because PHP 8.4 deprecates leaving it
+        // to the default. It is the default, so the file is unchanged.
+        fputcsv($handle, array_keys(self::CSV_COLUMNS), ',', '"', '\\');
 
         foreach ($this->read_records($manifest, 'postmeta') as $record) {
             $post_id = (int) ($record['object_id'] ?? 0);
@@ -548,7 +550,7 @@ class Export_Controller extends \WP_REST_Controller {
 
             // Escaped at the point of writing so every column is covered — the
             // computed ones (post title, permalink) carry user input too.
-            fputcsv($handle, array_map([$this, 'escape_csv_cell'], $row));
+            fputcsv($handle, array_map([$this, 'escape_csv_cell'], $row), ',', '"', '\\');
         }
 
         fclose($handle); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- php://output stream, not a filesystem path; WP_Filesystem has no equivalent.

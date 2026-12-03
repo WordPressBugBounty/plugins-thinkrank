@@ -144,10 +144,9 @@ class Content_Type_Matrix_Endpoint extends WP_REST_Controller {
             $entity = array_merge($entity, Content_Type_Robots_State::inspect($entity['key'], $stored));
             // What the row falls back to with the pin off, so the matrix can
             // label its Inherit option per row rather than guessing. It is not
-            // the same for every row: search and 404 default to noindex (#838).
-            $entity['default_noindex']     = !empty(
-                Content_Type_Settings::default_robots_meta($entity['key'])['noindex']
-            );
+            // the same for every row: search and 404 default to noindex (#838),
+            // and every other row inherits the site-wide noindex (#1760).
+            $entity['default_noindex']     = Content_Type_Settings::inherited_noindex($entity['key']);
             $entity['sitemap_include']     = $entity['supports_sitemap']
                 ? Content_Type_Settings::is_included_in_sitemap($entity['group'], $entity['object'], $sitemap_settings)
                 : null;
@@ -265,7 +264,7 @@ class Content_Type_Matrix_Endpoint extends WP_REST_Controller {
                 'robots_meta'         => Content_Type_Settings::resolve_robots_meta($entity_key),
                 'robots_state'        => Content_Type_Robots_State::inspect($entity_key, Content_Type_Settings::get_entity_settings($entity_key))['robots_state'],
                 'robots_state_fingerprint' => Content_Type_Robots_State::inspect($entity_key, Content_Type_Settings::get_entity_settings($entity_key))['robots_state_fingerprint'],
-                'default_noindex'     => !empty(Content_Type_Settings::default_robots_meta($entity_key)['noindex']),
+                'default_noindex'     => Content_Type_Settings::inherited_noindex($entity_key),
                 'sitemap_include'     => $descriptor['supports_sitemap']
                     ? Content_Type_Settings::is_included_in_sitemap($descriptor['group'], $descriptor['object'], $sitemap_settings)
                     : null,

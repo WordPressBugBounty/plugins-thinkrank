@@ -551,6 +551,16 @@ class Schema_Builder {
      * @return array Populated schema
      */
     private function populate_organization_schema(array $schema, array $data, string $context): array {
+        // The Organization Type setting. create_base_schema() set @type from
+        // the requested schema type, which is always "Organization", so the
+        // setting saved and redeployed but never reached the node (#1763).
+        // Only a type ThinkRank offers is used, the same check the Site
+        // Identity fallback applies.
+        $organization_type = $data['site_data']['organization_type'] ?? null;
+        if (\ThinkRank\Config\Schema_Settings_Config::is_organization_type($organization_type)) {
+            $schema['@type'] = $organization_type;
+        }
+
         // Get business data from Site Identity Business Info (single source of truth)
         $business_data = $this->get_business_data_from_site_identity();
 

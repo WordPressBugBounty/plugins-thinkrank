@@ -31,7 +31,7 @@ class Content_Brief_Endpoint {
     /**
      * API namespace
      */
-    const NAMESPACE = 'thinkrank/v1';
+    const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Content brief generator instance
@@ -98,7 +98,7 @@ class Content_Brief_Endpoint {
      */
     public function register_routes(): void {
         // Generate content brief
-        register_rest_route(self::NAMESPACE, '/content-brief/generate', [
+        register_rest_route(self::REST_NAMESPACE, '/content-brief/generate', [
             'methods' => 'POST',
             'callback' => [$this, 'generate_brief'],
             'permission_callback' => [$this, 'check_permissions'],
@@ -149,7 +149,7 @@ class Content_Brief_Endpoint {
         ]);
 
         // Get user's content briefs
-        register_rest_route(self::NAMESPACE, '/content-brief/list', [
+        register_rest_route(self::REST_NAMESPACE, '/content-brief/list', [
             'methods' => 'GET',
             'callback' => [$this, 'get_briefs'],
             'permission_callback' => [$this, 'check_permissions'],
@@ -169,7 +169,7 @@ class Content_Brief_Endpoint {
         ]);
 
         // Delete content brief
-        register_rest_route(self::NAMESPACE, '/content-brief/(?P<id>\d+)', [
+        register_rest_route(self::REST_NAMESPACE, '/content-brief/(?P<id>\d+)', [
             'methods' => 'DELETE',
             'callback' => [$this, 'delete_brief'],
             'permission_callback' => [$this, 'check_permissions'],
@@ -183,7 +183,7 @@ class Content_Brief_Endpoint {
         ]);
 
         // Export content brief
-        register_rest_route(self::NAMESPACE, '/content-brief/(?P<id>\d+)/export', [
+        register_rest_route(self::REST_NAMESPACE, '/content-brief/(?P<id>\d+)/export', [
             'methods' => 'GET',
             'callback' => [$this, 'export_brief'],
             'permission_callback' => [$this, 'check_permissions'],

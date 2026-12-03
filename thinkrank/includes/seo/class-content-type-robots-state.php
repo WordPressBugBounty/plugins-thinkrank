@@ -143,11 +143,57 @@ final class Content_Type_Robots_State {
         }
         global $wpdb;
         $started = false;
-        $commit_attempted = false;
         $timeout = null;
         $reconnects = null;
         $suppressed = $wpdb->suppress_errors(true);
         $table = Database::quote_identifier($wpdb->options);
+        $rollback_failed = false;
+        try {
+            $result = self::write($entity, $state, $expected, $table, $started, $timeout, $reconnects);
+        } finally {
+            if ($started) {
+                try {
+                    $rollback_failed = false === $wpdb->query('ROLLBACK');
+                } catch (\Throwable $error) {
+                    $rollback_failed = true;
+                }
+            }
+            self::clear_cache();
+            if (null !== $timeout) {
+                try {
+                    $wpdb->query($wpdb->prepare('SET SESSION innodb_lock_wait_timeout = %d', $timeout));
+                } catch (\Throwable $error) {
+                    // A lost connection must not retry a change during cleanup.
+                }
+            }
+            if (null !== $reconnects) {
+                $wpdb->reconnect_retries = $reconnects;
+            }
+            $wpdb->suppress_errors($suppressed);
+        }
+        // Decided after cleanup: a return inside finally is deprecated in PHP 8.6.
+        if ($rollback_failed) {
+            return self::error('write_unknown', __('The database did not confirm rollback. Read the current row before any further change.', 'thinkrank'), 502);
+        }
+        return $result;
+    }
+
+    /**
+     * The transaction body of save(). Every outcome is returned, never thrown,
+     * and the by-reference arguments tell save() what its cleanup must undo.
+     *
+     * @param string   $entity Valid entity key.
+     * @param array    $state Validated desired state.
+     * @param string   $expected Fingerprint from the read.
+     * @param string   $table Quoted options table.
+     * @param bool     $started Set once the transaction is open.
+     * @param int|null $timeout Set to the session lock timeout to restore.
+     * @param int|null $reconnects Set to the reconnect budget to restore.
+     * @return array|\WP_Error The independently read stored state.
+     */
+    private static function write(string $entity, array $state, string $expected, string $table, bool &$started, ?int &$timeout, ?int &$reconnects) {
+        global $wpdb;
+        $commit_attempted = false;
         try {
             $engine = $wpdb->get_var($wpdb->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $wpdb->options));
             $old_timeout = $wpdb->get_var('SELECT @@SESSION.innodb_lock_wait_timeout');
@@ -211,30 +257,6 @@ final class Content_Type_Robots_State {
                 return self::error('write_unknown', __('The database did not confirm the save. Read the row before any further change.', 'thinkrank'), 502);
             }
             return self::error('write_failed', __('The robots change could not be completed. Read the current row before trying again.', 'thinkrank'), 502);
-        } finally {
-            $rollback_failed = false;
-            if ($started) {
-                try {
-                    $rollback_failed = false === $wpdb->query('ROLLBACK');
-                } catch (\Throwable $error) {
-                    $rollback_failed = true;
-                }
-            }
-            self::clear_cache();
-            if (null !== $timeout) {
-                try {
-                    $wpdb->query($wpdb->prepare('SET SESSION innodb_lock_wait_timeout = %d', $timeout));
-                } catch (\Throwable $error) {
-                    // A lost connection must not retry a change during cleanup.
-                }
-            }
-            if (null !== $reconnects) {
-                $wpdb->reconnect_retries = $reconnects;
-            }
-            $wpdb->suppress_errors($suppressed);
-            if ($rollback_failed) {
-                return self::error('write_unknown', __('The database did not confirm rollback. Read the current row before any further change.', 'thinkrank'), 502);
-            }
         }
     }
 }

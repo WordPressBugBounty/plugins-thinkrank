@@ -432,6 +432,32 @@ class Content_Type_Settings {
     }
 
     /**
+     * Whether an entity resolves to noindex with its robots pin off.
+     *
+     * Search and 404 resolve through their own defaults
+     * ({@see self::default_robots_meta()}), as the frontend does. Every other
+     * row starts from the site-wide Global Robots Meta settings, so with the
+     * pin off it inherits the site-wide noindex: the tag says noindex and the
+     * sitemap leaves the row's items out ({@see Indexability}). Reading the
+     * hard-coded entity default here labelled those rows "Inherit (off)" and
+     * showed their sitemap as on while the site said noindex (#1760).
+     *
+     * @since 2.25.1
+     *
+     * @param string $entity_key Entity key.
+     * @return bool
+     */
+    public static function inherited_noindex(string $entity_key): bool {
+        if (in_array($entity_key, [self::ENTITY_SEARCH, self::ENTITY_404], true)) {
+            return !empty(self::default_robots_meta($entity_key)['noindex']);
+        }
+
+        $site = get_option('thinkrank_global_robot_meta_settings', []);
+
+        return is_array($site) && !empty($site['noindex']);
+    }
+
+    /**
      * Effective robots directives for an entity, defaults included.
      *
      * Returns the stored `robots_meta` overlaid on the entity defaults when the

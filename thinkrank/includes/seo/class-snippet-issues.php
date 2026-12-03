@@ -349,7 +349,15 @@ class Snippet_Issues {
      * then the post's own override when switched on. The last layer that sets
      * the flag wins, so a post can be indexable inside a noindexed post type.
      *
+     * The verdict itself is {@see Indexability::is_post_noindexed()}, the
+     * check the sitemap and the other reports use, so it includes what an
+     * extension adds through `thinkrank_post_noindexed` (Pro's hidden-product
+     * noindex) and the blog index row for the static posts page (#1761). The
+     * cascade above only names the layer; a noindex decided anywhere else has
+     * an empty source.
+     *
      * @since 2.8.0
+     * @since 2.25.1 The verdict comes from Indexability::is_post_noindexed().
      *
      * @param int    $post_id   Post ID.
      * @param string $post_type Post type.
@@ -377,6 +385,15 @@ class Snippet_Issues {
             if (is_array($post_robots) && array_key_exists('noindex', $post_robots)) {
                 $noindex = !empty($post_robots['noindex']);
                 $source = $noindex ? 'post' : '';
+            }
+        }
+
+        $post = get_post($post_id);
+        if ($post instanceof \WP_Post) {
+            $verdict = Indexability::is_post_noindexed($post);
+            if ($verdict !== $noindex) {
+                $noindex = $verdict;
+                $source  = '';
             }
         }
 

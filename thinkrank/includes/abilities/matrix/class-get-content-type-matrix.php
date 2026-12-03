@@ -114,7 +114,10 @@ class Get_Content_Type_Matrix extends Ability_Base {
 								'additionalProperties' => true,
 							],
 							'robots_meta_enabled' => [ 'type' => 'boolean' ],
-							'default_noindex' => [ 'type' => 'boolean' ],
+							'default_noindex' => [
+								'type'        => 'boolean',
+								'description' => __( 'Whether the row resolves to noindex with its robots pin off: the site-wide noindex setting, or noindex for search results and 404.', 'thinkrank' ),
+							],
 							'robots_state' => array_merge( Content_Type_Robots_State::schema(), [ 'type' => [ 'object', 'null' ] ] ),
 							'robots_state_fingerprint' => [ 'type' => [ 'string', 'null' ], 'pattern' => '^[a-f0-9]{64}$' ],
 							'sitemap_include'  => [ 'type' => [ 'boolean', 'null' ] ],

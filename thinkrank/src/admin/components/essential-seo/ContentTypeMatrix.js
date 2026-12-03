@@ -111,8 +111,9 @@ const VIEW_OPTIONS = [
  * The feature columns can put "inherit = on" once in the column header because
  * every row inherits the same site-wide value. No-index cannot: the fallback is
  * per entity, and search and 404 default to noindex while everything else
- * defaults to indexable. So the resolution goes on the option itself, where it
- * is right for the row the user is actually looking at (#838).
+ * inherits the site-wide No Index setting (#1760). So the resolution goes on the
+ * option itself, where it is right for the row the user is actually looking at
+ * (#838).
  *
  * @param {Object} entity Entity row.
  * @return {Array} Options for the No-index select.

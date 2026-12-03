@@ -87,6 +87,72 @@ class Safe_Unserializer {
     }
 
     /**
+     * Unserialize to an array, retrying the two ways another plugin's rows
+     * are commonly damaged.
+     *
+     * For importers only, on rows whose author is known to have written
+     * them this way (Squirrly's qss table, #1758):
+     *
+     * 1. Slashed after serialization: `s:6:"Lion\'s"` declares the length
+     *    without the backslash, so the payload is retried unslashed.
+     * 2. A declared string length that does not match the string: every
+     *    `s:N:"…";` is recounted from the actual bytes and parsed again.
+     *
+     * Each retry goes through unserialize() above, so `allowed_classes =>
+     * false` and the object check apply to every attempt. A payload that
+     * parses as written is returned as written: the retries only run on a
+     * failure, so a value with a real backslash in it is never unslashed.
+     *
+     * @since 2.25.1
+     *
+     * @param mixed $value Raw value read from the source plugin.
+     * @return array Decoded array, or an empty array when no attempt yields one.
+     */
+    public static function to_array_lenient($value): array {
+        $decoded = self::to_array($value);
+        if ($decoded !== [] || !is_string($value) || !is_serialized($value)) {
+            return $decoded;
+        }
+
+        $unslashed = stripslashes($value);
+        $attempts = array_unique([$unslashed, self::recount_string_lengths($unslashed), self::recount_string_lengths($value)]);
+
+        foreach ($attempts as $attempt) {
+            if ($attempt === $value) {
+                continue;
+            }
+            $decoded = self::to_array($attempt);
+            if ($decoded !== []) {
+                return $decoded;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Recount the declared length of every serialized string.
+     *
+     * A string ends at the first `";` followed by what can come next in a
+     * serialized array (another value, `N;`, or the closing brace), so a
+     * value holding a quote or a semicolon on its own is kept whole.
+     *
+     * @since 2.25.1
+     *
+     * @param string $value Serialized payload.
+     * @return string The payload with recounted lengths, or as given when the pattern fails.
+     */
+    private static function recount_string_lengths(string $value): string {
+        $recounted = preg_replace_callback(
+            '/s:\d+:"(.*?)";(?=[sibad]:|N;|\}|$)/s',
+            static fn(array $m): string => 's:' . strlen($m[1]) . ':"' . $m[1] . '";',
+            $value
+        );
+
+        return is_string($recounted) ? $recounted : $value;
+    }
+
+    /**
      * Whether a decoded payload contains an object at any depth.
      *
      * With allowed_classes => false any object arrives as

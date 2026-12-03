@@ -153,6 +153,8 @@ export const loadSettings = async (ctx) => {
  * Throws on failure so the caller can roll the switch back.
  *
  * @param {Object} settings Full sitemap settings object to persist.
+ * @return {Promise<Object>} The response data, with the regeneration `health`
+ *                           read after the rebuild was queued.
  */
 export const saveSettingsObject = async (settings) => {
 	// The filename field keeps what was typed. Store it as the files use it,
@@ -180,6 +182,8 @@ export const saveSettingsObject = async (settings) => {
 	if (!response.success) {
 		throw new Error(response.error || 'Failed to save settings');
 	}
+
+	return response.data || {};
 };
 
 /**
@@ -191,7 +195,13 @@ export const saveSettings = async (ctx) => {
 		ctx.setIsSaving(true);
 		ctx.setNotice(null);
 
-		await saveSettingsObject(ctx.settings);
+		const data = await saveSettingsObject(ctx.settings);
+
+		// The save queued a rebuild of the published files. Until it runs
+		// they still hold the old rules, so the status must not stay "Live".
+		if (data.health) {
+			ctx.setHealth(data.health);
+		}
 
 		ctx.setHasChanges(false);
 		ctx.setNotice({

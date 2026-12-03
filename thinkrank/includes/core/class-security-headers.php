@@ -30,6 +30,11 @@ if (!defined('ABSPATH')) {
 class Security_Headers {
 
     /**
+     * Methods a cross-origin request to a ThinkRank route may use.
+     */
+    private const CORS_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'];
+
+    /**
      * Initialize security headers
      *
      * @since 1.0.0
@@ -70,6 +75,26 @@ class Security_Headers {
      */
     public function add_api_security_headers(): void {
         add_filter('rest_pre_serve_request', [$this, 'add_rest_security_headers'], 10, 4);
+        // WordPress 7.2+. Older versions never apply it.
+        add_filter('rest_allowed_cors_methods', [$this, 'filter_cors_methods'], 10, 2);
+    }
+
+    /**
+     * Methods advertised to a cross-origin ThinkRank request (WordPress 7.2+).
+     *
+     * Core sends the header from this list, so another plugin's callback on the
+     * same filter can still adjust it. Before 7.2 add_cors_headers() sends it.
+     *
+     * @param mixed                 $methods Methods core would advertise.
+     * @param \WP_REST_Request|null $request Request in context, when known.
+     * @return mixed
+     */
+    public function filter_cors_methods($methods, $request = null) {
+        if (!$request instanceof \WP_REST_Request || !$this->is_thinkrank_api_request($request)) {
+            return $methods;
+        }
+
+        return self::CORS_METHODS;
     }
 
     /**
@@ -180,7 +205,11 @@ class Security_Headers {
         $origin = get_site_url();
         
         header("Access-Control-Allow-Origin: {$origin}");
-        header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
+        // Core has already sent the list through rest_allowed_cors_methods when
+        // it applied that filter on this request (7.2+, with an Origin header).
+        if (!function_exists('did_filter') || !did_filter('rest_allowed_cors_methods')) {
+            header('Access-Control-Allow-Methods: ' . implode(', ', self::CORS_METHODS));
+        }
         header('Access-Control-Allow-Headers: Content-Type, Authorization, X-WP-Nonce');
         header('Access-Control-Allow-Credentials: true');
         header('Access-Control-Max-Age: 86400'); // 24 hours

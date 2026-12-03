@@ -366,7 +366,13 @@ const SitemapGeneration = () => {
 		useAutosaveSettings({
 			settings,
 			setSettings,
-			save: saveSettingsObject,
+			// A switch is a save too, and queues the same rebuild.
+			save: async (next) => {
+				const data = await saveSettingsObject(next);
+				if (data.health) {
+					setHealth(data.health);
+				}
+			},
 			logLabel: 'ThinkRank',
 		});
 
@@ -398,9 +404,19 @@ const SitemapGeneration = () => {
 					// Built from the pattern as stored: the default when
 					// empty, always ending in .xml.
 					const pattern = effectiveUrlPattern(validatedValue);
+					// Decided by the rows, not by the preset's name: a
+					// stored 'basic' beside several configured rows would
+					// otherwise replace them all with one (#1767).
+					const contentRows = newSettings.sitemap_urls.filter(
+						(sitemap) =>
+							sitemap.type !== 'index' &&
+							sitemap.type !== 'wordpress'
+					);
 					if (selectedPreset === 'basic') {
 						setSelectedPreset('custom');
 						newSettings.selected_preset = 'custom';
+					}
+					if (selectedPreset === 'basic' && contentRows.length <= 1) {
 						const newUrl = pattern.replace('{type}', 'general');
 						newSettings.sitemap_urls = [
 							{

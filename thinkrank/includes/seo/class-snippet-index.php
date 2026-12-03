@@ -170,6 +170,11 @@ class Snippet_Index {
         // site name) do not go through update_option().
         add_action('thinkrank_seo_settings_saved', [self::class, 'bump_generation'], 10, 0);
 
+        // An extension that noindexes posts through `thinkrank_post_noindexed`
+        // announces a change to its inputs here (Pro's hidden-product switch),
+        // and every stored No-index flag may be wrong after it (#1761).
+        add_action('thinkrank_pro_indexability_changed', [self::class, 'bump_generation'], 10, 0);
+
         // %author% renders the display name.
         add_action('profile_update', [self::class, 'bump_generation'], 10, 0);
 
@@ -486,7 +491,9 @@ class Snippet_Index {
         ));
 
         foreach (array_chunk(array_map('intval', $ids), 100) as $chunk) {
-            _prime_post_caches($chunk, false, true);
+            // Terms as well as meta: the noindex verdict can read them (Pro's
+            // hidden products), and so does %category% in a title.
+            _prime_post_caches($chunk, true, true);
 
             foreach ($chunk as $post_id) {
                 self::build($post_id, $generation);
@@ -519,7 +526,7 @@ class Snippet_Index {
             return;
         }
 
-        _prime_post_caches($post_ids, false, true);
+        _prime_post_caches($post_ids, true, true);
         foreach ($post_ids as $post_id) {
             self::build($post_id, $generation);
         }

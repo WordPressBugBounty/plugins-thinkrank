@@ -166,6 +166,35 @@ class Focus_Keywords {
     }
 
     /**
+     * The post's full keyword list with only the primary keyword replaced.
+     *
+     * For surfaces that edit the primary keyword alone (Bulk Snippets, a
+     * single `focus_keyword` field): handing that one value to save() would
+     * replace the whole list and drop every secondary keyword, including the
+     * ones an extension stores past MAX (#1759). The list comes from get(),
+     * so it carries those extras too. An empty primary drops the current
+     * primary and the next keyword moves up; a primary that matches a
+     * secondary keyword moves it to the front.
+     *
+     * @since 2.25.1
+     *
+     * @param int    $post_id Post ID.
+     * @param string $primary New primary keyword.
+     * @return string[] The list to pass to save().
+     */
+    public static function with_primary(int $post_id, string $primary): array {
+        $keywords = self::get($post_id);
+        array_shift($keywords);
+
+        $primary = trim($primary);
+        if ($primary !== '') {
+            array_unshift($keywords, $primary);
+        }
+
+        return self::normalize($keywords, 0);
+    }
+
+    /**
      * Save focus keywords (metabox / inline edit / AI / import).
      *
      * Stores the first MAX keywords and hands the full submitted list to

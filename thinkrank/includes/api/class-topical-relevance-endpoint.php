@@ -37,7 +37,7 @@ class Topical_Relevance_Endpoint {
     /**
      * API namespace.
      */
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Route base.
@@ -50,7 +50,7 @@ class Topical_Relevance_Endpoint {
      * @return void
      */
     public function register_routes(): void {
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE, [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE, [
             'methods'             => 'POST',
             'callback'            => [$this, 'analyze'],
             'permission_callback' => [$this, 'check_permissions'],

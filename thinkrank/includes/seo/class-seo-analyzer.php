@@ -50,13 +50,13 @@ class SEO_Analyzer {
     private const ANSWER_HOWTO_NAME = 'thinkrank-howto';
 
     /**
-     * Setting keys that arm another producer's FAQPage in a stored Elementor
-     * tree: Elementor's own accordions (classic and V4 atomic) and Essential
-     * Addons' Advanced Accordion. Only a pre-filter for the site-wide query;
-     * Schema_Graph decides whether the FAQPage is printed (#1607). Bricks is
-     * read through the content sample, as ThinkRank's own Bricks element is.
+     * Setting keys that arm another producer's FAQPage in a stored builder
+     * tree: Elementor's own accordions (classic and V4 atomic), Essential
+     * Addons' Advanced Accordion and Bricks' Accordion / Nested Accordion
+     * (`faqSchema`, #1762). Only a pre-filter for the site-wide query;
+     * Schema_Graph decides whether the FAQPage is printed (#1607).
      */
-    private const THIRD_PARTY_FAQ_MARKERS = ['"faq_schema"', 'eael_adv_accordion_faq_schema_show'];
+    private const THIRD_PARTY_FAQ_MARKERS = ['"faq_schema"', 'eael_adv_accordion_faq_schema_show', '"faqSchema"'];
 
     /**
      * Element names page builders give their own accordion / FAQ widgets.
@@ -3015,7 +3015,7 @@ class SEO_Analyzer {
         // Builder trees: ThinkRank's own elements, and the builders' generic
         // accordion/toggle/FAQ elements, which are what a non-ThinkRank FAQ
         // is actually built from. Only layouts the visitor is served count.
-        $meta_keys = self::rendered_builder_meta_keys();
+        $meta_keys = self::site_wide_builder_meta_keys();
 
         if (empty($meta_keys)) {
             return false;
@@ -3179,7 +3179,7 @@ class SEO_Analyzer {
             $content_values[]  = '%' . $wpdb->esc_like($marker) . '%';
         }
 
-        $meta_keys = self::rendered_builder_meta_keys();
+        $meta_keys = self::site_wide_builder_meta_keys();
         $meta_sql  = '';
         $values    = $content_values;
 
@@ -3357,6 +3357,49 @@ class SEO_Analyzer {
     }
 
     /**
+     * Builder meta keys the site-wide answer queries search.
+     *
+     * {@see rendered_builder_meta_keys()} plus Bricks' content key. Bricks is
+     * kept off Builder_Content's list, which the word-count index watches, and
+     * the per-post check resolves its tree through Builder_Content::bricks_tree()
+     * instead, so the site-wide queries used to never look at a Bricks page: a
+     * ThinkRank FAQ element or an FAQ-schema accordion on a Bricks page outside
+     * the content sample went uncounted (#1762).
+     *
+     * Only the post's own tree is searched. A Bricks page that renders a
+     * content template or a component holds the element on another post, and
+     * is still only found through the sample.
+     *
+     * @since 2.25.1
+     * @return string[]
+     */
+    private static function site_wide_builder_meta_keys(): array {
+        $keys   = self::rendered_builder_meta_keys();
+        $bricks = self::bricks_layout_keys();
+
+        if (null !== $bricks && !in_array($bricks[0], $keys, true)) {
+            $keys[] = $bricks[0];
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Bricks' content and editor-mode meta keys, or null when Builder_Content
+     * is unavailable.
+     *
+     * @since 2.25.1
+     * @return array{0:string,1:string}|null
+     */
+    private static function bricks_layout_keys(): ?array {
+        if (empty(self::builder_meta_keys())) {
+            return null; // Builder_Content could not be loaded.
+        }
+
+        return [Builder_Content::bricks_meta_key(), Builder_Content::bricks_editor_mode_key()];
+    }
+
+    /**
      * Whether a builder layout key holds what the visitor is served.
      *
      * The answer-content readers' guard for #945. Builder_Content gains the
@@ -3392,6 +3435,10 @@ class SEO_Analyzer {
      * under any other key pass untouched. `!empty()` in PHP is false for '' and
      * '0', which is what the "any non-empty value" branch excludes.
      *
+     * Bricks' content key counts unless the post's editor mode is `wordpress`,
+     * the test Builder_Content::bricks_tree() applies before it reads the tree
+     * (#1762).
+     *
      * @since 2.14.2
      * @param string $alias Alias of the postmeta row being tested.
      * @return array{0:string,1:array<int,string>} ` AND (...)` clause and its values.
@@ -3399,9 +3446,28 @@ class SEO_Analyzer {
     private static function builder_layout_renders_sql(string $alias): array {
         global $wpdb;
 
+        $bricks  = self::bricks_layout_keys();
         $flagged = array_keys(self::FLAGGED_BUILDER_LAYOUTS);
+
+        if (null !== $bricks) {
+            $flagged[] = $bricks[0];
+        }
+
         $clauses = [$alias . '.meta_key NOT IN (' . implode(', ', array_fill(0, count($flagged), '%s')) . ')'];
         $values  = $flagged;
+
+        if (null !== $bricks) {
+            $clauses[] = "({$alias}.meta_key = %s AND NOT EXISTS (
+                           SELECT 1 FROM {$wpdb->postmeta} flag
+                            WHERE flag.post_id = {$alias}.post_id
+                              AND flag.meta_key = %s
+                              AND LOWER(TRIM(flag.meta_value)) = %s
+                       ))";
+            $values[]  = $bricks[0];
+            $values[]  = $bricks[1];
+            // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Bricks' own stored meta value, compared lower-cased.
+            $values[]  = 'wordpress';
+        }
 
         foreach (self::FLAGGED_BUILDER_LAYOUTS as $meta_key => [$flag, $on]) {
             $test      = null === $on ? "flag.meta_value NOT IN ('', '0')" : 'flag.meta_value = %s';

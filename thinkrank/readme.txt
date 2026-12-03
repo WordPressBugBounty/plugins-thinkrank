@@ -1,18 +1,18 @@
-=== ThinkRank SEO – AI SEO Plugin for SEO & Google Search Console ===
+=== ThinkRank SEO – AI SEO Plugin for WordPress SEO: Schema, XML Sitemaps, Meta Tags, MCP & Google Search Console ===
 Contributors: wpdevteam, thinkrank, re_enter_rupok, rafinkhan, rudlinkon, mdnahidhasan
 Tags: seo, ai seo, schema, xml sitemap, google search console
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.25.0
+Stable tag: 2.25.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-AI SEO plugin for WordPress SEO: AI SEO tools, Google Search Console, meta descriptions, schema & XML sitemaps. Focus keywords+MCP for Claude/ChatGPT.
+AI SEO plugin for WordPress SEO: AI SEO tools, meta descriptions, focus keywords, schema, XML sitemaps, llms.txt, Google Search Console, Claude MCP.
 
 == Description ==
 
-ThinkRank is an AI SEO plugin for WordPress that helps you write SEO titles and meta descriptions, optimize content around a focus keyword, add schema markup, generate XML sitemaps, and review Google Search Console data in your dashboard.
+ThinkRank is an AI SEO plugin for WordPress that helps you write SEO titles and meta descriptions, optimize content around a focus keyword, add schema markup, generate XML sitemaps and an llms.txt file, and review Google Search Console data in your dashboard.
 
 Manage SEO inside WordPress or connect a compatible AI assistant through the built-in MCP server. Use your own AI provider key for generation, review the results, and control which tasks connected assistants can perform.
 
@@ -263,6 +263,20 @@ The assets are built from `src/` with `@wordpress/scripts` (webpack), which writ
 
 == Changelog ==
 
+= 2.25.1 =
+Release Date: 2026-12-02
+
+- Improved: Compatible with WordPress 7.2 and PHP 8.6, with no deprecation notices in the log
+- Fixed: Squirrly SEO migration imports the right row per post, with clean titles and descriptions
+- Fixed: Migration lists the values it kept over the source plugin's and rows it could not read
+- Fixed: Organization Type now reaches the Organization schema your site publishes
+- Fixed: Changing the primary keyword in Bulk Snippets no longer removes the other focus keywords
+- Fixed: Old product and category URLs no longer redirect form posts or page builder editors
+- Fixed: Bricks no longer hides Structure items marked hidden, and its FAQs count in the Site Audit
+- Fixed: XML Sitemap shows Update pending after a save, and a filename change keeps every row
+- Fixed: Robots.txt no longer reads Out of sync when another plugin adds lines to it
+- Fixed: Content Type Matrix and Bulk Snippets show the no-index setting a page really inherits
+
 = 2.25.0 =
 Release Date: 2026-11-29
 
@@ -307,28 +321,12 @@ Release Date: 2026-11-22
 - New: The Site Audit flags duplicate head tags and offers a one-click fix
 - New: AI assistants can check what a page serves and read or manage duplicate tags
 
-= 2.22.0 =
-Release Date: 2026-11-18
-
-- New: SEO Goals ranks what to do next on your site, with a Dashboard card and section checklists
-- New: Title Experiments test a new SEO title on a page and let real Google clicks pick the winner
-- New: SEO Timeline records the changes that can move search traffic, newest first
-- New: The editor shows whether a post is ready to be quoted by AI assistants, check by check
-- New: Verification tags for Google, Bing, Yandex and Baidu, kept when you import from another plugin
-- New: Organization schema can name a parent company, sub-organizations and brands
-- New: AI assistants can list orphan pages, read your goals and the timeline, and run title experiments
-- Improved: The ThinkRank Hub tab says what the hub is and costs before you connect
-- Fixed: Pinterest domain verification now prints the tag Pinterest looks for
-- Fixed: Deployed post schema keeps its dates and headline current after the post is edited
-- Fixed: Deactivating the plugin no longer loses AI visits that were not saved yet
-- Fixed: Minor cache purge, Beaver Builder, FAQ schema, settings import and ThinkRank Hub issues
-
 [See changelog for all versions](https://thinkrank.ai/changelog/).
 
 == Upgrade Notice ==
 
+= 2.25.1 =
+Compatible with WordPress 7.2 and PHP 8.6. Fixes Squirrly migration importing the wrong row for a post, Organization Type missing from the published schema, and Bulk Snippets removing secondary focus keywords. Recommended for all sites.
+
 = 2.25.0 =
 Robots.txt now warns when a noindex page is blocked from crawling, and XML Sitemap opens with an overview and a status per sitemap. Fixes the SEO title missing from the browser tab on Divi, and FAQ schema printed twice with Elementor accordions. Recommended for all sites.
-
-= 2.24.0 =
-Sitemaps drop the stylesheet line browsers now warn about, and settings link a styled view of each one. Fixes Performance reports showing the wrong device, AI image requests missing from Usages, and Thai content listed as thin. Recommended for all sites.

@@ -1289,10 +1289,15 @@ class Permalinks {
      * its current URL. A request that 404s is sent to the product, product
      * category or category whose based or base-free URL it is exactly.
      *
+     * Only GET and HEAD are redirected, as core's redirect_canonical() does. A
+     * 301 makes the client repeat a POST as a GET without its body, so a page
+     * builder or form posting to a product's query-string URL would get the
+     * product page back instead of its own response (#1754).
+     *
      * @return void
      */
     public function redirect_to_current_url(): void {
-        if (is_admin() || self::is_builder_preview() || (function_exists('is_preview') && is_preview())
+        if (!self::is_redirectable_method() || is_admin() || self::is_builder_preview() || (function_exists('is_preview') && is_preview())
             || (function_exists('is_feed') && is_feed()) || (function_exists('is_embed') && is_embed())
             || (function_exists('wp_doing_ajax') && wp_doing_ajax()) || !self::pretty_permalinks()) {
             return;
@@ -1312,6 +1317,19 @@ class Permalinks {
         $query = isset($_SERVER['QUERY_STRING']) ? (string) wp_unslash($_SERVER['QUERY_STRING']) : '';
         if ('' !== $query) {
             $target .= (false === strpos($target, '?') ? '?' : '&') . $query;
+        }
+
+        /**
+         * Filters whether ThinkRank skips the 301 from an old product, product
+         * category or category URL to its current one.
+         *
+         * @since 2.25.1
+         *
+         * @param bool   $skip   Whether to skip the redirect. Default false.
+         * @param string $target The URL the request would be sent to.
+         */
+        if (apply_filters('thinkrank_skip_permalink_redirect', false, $target)) {
+            return;
         }
 
         if (wp_safe_redirect($target, 301, 'ThinkRank')) {
@@ -2541,14 +2559,38 @@ class Permalinks {
     }
 
     /**
-     * Elementor's preview loads a product through its permalink; rewriting it
-     * there sends the preview to a URL Elementor does not expect.
+     * Page builders load a product through its permalink, or a query-string
+     * URL of it, from their editors; rewriting it there sends the editor to a
+     * URL it does not expect.
+     *
+     * Elementor (`elementor-preview`), Breakdance (`breakdance`,
+     * `_breakdance_doing_ajax`), Bricks (`bricks`), Oxygen (`ct_builder`),
+     * Beaver Builder (`fl_builder`) and Divi (`et_fb`).
      *
      * @return bool
      */
     private static function is_builder_preview(): bool {
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- presence check only.
-        return isset($_GET['elementor-preview']);
+        foreach (['elementor-preview', 'breakdance', '_breakdance_doing_ajax', 'bricks', 'ct_builder', 'fl_builder', 'et_fb'] as $flag) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- presence check only.
+            if (isset($_GET[$flag])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the request method is one a 301 can answer without losing the
+     * request: GET or HEAD, the same set core's redirect_canonical() accepts.
+     *
+     * @return bool
+     */
+    private static function is_redirectable_method(): bool {
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared against a fixed list.
+        $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper((string) wp_unslash($_SERVER['REQUEST_METHOD'])) : 'GET';
+
+        return in_array($method, ['GET', 'HEAD'], true);
     }
 
     /**

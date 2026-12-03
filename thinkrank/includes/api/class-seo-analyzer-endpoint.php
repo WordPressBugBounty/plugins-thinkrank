@@ -35,7 +35,7 @@ class SEO_Analyzer_Endpoint {
     /**
      * API namespace.
      */
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Analyzer engine.
@@ -59,19 +59,19 @@ class SEO_Analyzer_Endpoint {
      * @return void
      */
     public function register_routes(): void {
-        register_rest_route(self::NAMESPACE, '/seo-analyzer', [
+        register_rest_route(self::REST_NAMESPACE, '/seo-analyzer', [
             'methods'             => 'GET',
             'callback'            => [$this, 'get_analysis'],
             'permission_callback' => [$this, 'check_permissions'],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/seo-analyzer/run', [
+        register_rest_route(self::REST_NAMESPACE, '/seo-analyzer/run', [
             'methods'             => 'POST',
             'callback'            => [$this, 'run_analysis'],
             'permission_callback' => [$this, 'check_permissions'],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/seo-analyzer/fix', [
+        register_rest_route(self::REST_NAMESPACE, '/seo-analyzer/fix', [
             'methods'             => 'POST',
             'callback'            => [$this, 'apply_fix'],
             'permission_callback' => [$this, 'check_permissions'],
@@ -84,7 +84,7 @@ class SEO_Analyzer_Endpoint {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/seo-analyzer/ignore', [
+        register_rest_route(self::REST_NAMESPACE, '/seo-analyzer/ignore', [
             'methods'             => 'POST',
             'callback'            => [$this, 'set_ignored'],
             'permission_callback' => [$this, 'check_permissions'],

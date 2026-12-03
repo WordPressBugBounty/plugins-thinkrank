@@ -38,7 +38,7 @@ class Regression_Guard_Endpoint {
     /**
      * API namespace.
      */
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Route base.
@@ -58,21 +58,21 @@ class Regression_Guard_Endpoint {
             'sanitize_callback' => 'absint',
         ];
 
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE, [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE, [
             'methods'             => 'GET',
             'callback'            => [$this, 'get_check'],
             'permission_callback' => [$this, 'check_target_permissions'],
             'args'                => ['post_id' => $post_id],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE . '/check', [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE . '/check', [
             'methods'             => 'POST',
             'callback'            => [$this, 'run_check'],
             'permission_callback' => [$this, 'check_target_permissions'],
             'args'                => ['post_id' => $post_id],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE . '/pages', [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE . '/pages', [
             'methods'             => 'GET',
             'callback'            => [$this, 'list_pages'],
             'permission_callback' => [$this, 'check_admin_permissions'],

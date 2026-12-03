@@ -43,8 +43,19 @@ const SIDEBAR_NAME = 'thinkrank-seo';
 const AREA = `${PLUGIN_NAME}/${SIDEBAR_NAME}`;
 
 // Complementary-area scope: 'core' on WP 6.6+, 'core/edit-post' on 6.0–6.5.
-const SCOPES = ['core', 'core/edit-post'];
+// From 6.6 the interface store still answers 'core/edit-post' but logs a
+// deprecation on every read, so the old scope is asked for only where
+// PluginSidebar has not moved to wp.editor yet — the same 6.6 boundary.
+export const complementaryScopes = (hasEditorSidebar) =>
+	hasEditorSidebar ? ['core'] : ['core', 'core/edit-post'];
 const INTERFACE_STORE = 'core/interface';
+
+const SCOPES = complementaryScopes(
+	!!(
+		EditorPluginSidebar ||
+		(typeof window !== 'undefined' && window.wp?.editor?.PluginSidebar)
+	)
+);
 
 // PluginSidebar moved from @wordpress/edit-post (wp.editPost) to
 // @wordpress/editor (wp.editor) in WP 6.6. Prefer the static import (WP 6.6+);

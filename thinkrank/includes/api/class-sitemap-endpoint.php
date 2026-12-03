@@ -1144,7 +1144,13 @@ class Sitemap_Endpoint extends WP_REST_Controller {
                     'settings' => $settings,
                     'context_type' => $context_type,
                     'context_id' => $context_id,
-                    'sitemap_url' => $sitemap_url
+                    'sitemap_url' => $sitemap_url,
+                    // Read after the rebuild was queued, so the screen can
+                    // say an update is pending instead of still showing the
+                    // sitemap as live with the old rules in it (#1768).
+                    'health' => $context_type === 'site'
+                        ? $this->sitemap_generator->get_regeneration_health()
+                        : null,
                 ],
                 'message' => 'Sitemap settings saved successfully'
             ], 200);

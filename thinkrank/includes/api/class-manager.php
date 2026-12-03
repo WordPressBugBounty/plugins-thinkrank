@@ -59,7 +59,7 @@ class Manager {
      *
      * @var string
      */
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Maximum accepted length (characters) for AI `content` payloads. Enforced
@@ -124,19 +124,19 @@ class Manager {
      */
     public function register_routes(): void {
         // Core endpoints
-        register_rest_route(self::NAMESPACE, '/capabilities', [
+        register_rest_route(self::REST_NAMESPACE, '/capabilities', [
             'methods' => 'GET',
             'callback' => [$this, 'get_capabilities'],
             'permission_callback' => [$this, 'check_basic_permissions'],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/plugin-info', [
+        register_rest_route(self::REST_NAMESPACE, '/plugin-info', [
             'methods' => 'GET',
             'callback' => [$this, 'get_plugin_info'],
             'permission_callback' => [$this, 'check_basic_permissions'],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/system-status', [
+        register_rest_route(self::REST_NAMESPACE, '/system-status', [
             'methods' => 'GET',
             'callback' => [$this, 'get_system_status'],
             'permission_callback' => [$this, 'check_basic_permissions'],
@@ -146,20 +146,20 @@ class Manager {
         // route is intentionally gated only by the admin capability, NOT by the
         // `enable_mcp` toggle, so it stays reachable as a diagnostic even when
         // the MCP server is off or abilities failed to register.
-        register_rest_route(self::NAMESPACE, '/connection-status', [
+        register_rest_route(self::REST_NAMESPACE, '/connection-status', [
             'methods' => 'GET',
             'callback' => [$this, 'get_connection_status'],
             'permission_callback' => [$this, 'check_admin_permissions'],
         ]);
 
         // Settings endpoints
-        register_rest_route(self::NAMESPACE, '/settings', [
+        register_rest_route(self::REST_NAMESPACE, '/settings', [
             'methods' => 'GET',
             'callback' => [$this, 'get_settings'],
             'permission_callback' => [$this, 'check_settings_permissions'],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/settings', [
+        register_rest_route(self::REST_NAMESPACE, '/settings', [
             'methods' => 'POST',
             'callback' => [$this, 'save_settings'],
             'permission_callback' => [$this, 'check_settings_permissions'],
@@ -305,7 +305,7 @@ class Manager {
 
 
         // Metadata endpoints
-        register_rest_route(self::NAMESPACE, '/metadata/(?P<post_id>\d+)', [
+        register_rest_route(self::REST_NAMESPACE, '/metadata/(?P<post_id>\d+)', [
             'methods' => 'GET',
             'callback' => [$this, 'get_metadata'],
             'permission_callback' => [$this, 'check_basic_permissions'],
@@ -323,7 +323,7 @@ class Manager {
         // (#1277 review, #1468). Its own prefix, so the Role
         // Manager asks only for ThinkRank access: the post editor and the
         // term screen both use it, and the handler checks the object.
-        register_rest_route(self::NAMESPACE, '/custom-fields', [
+        register_rest_route(self::REST_NAMESPACE, '/custom-fields', [
             'methods' => 'GET',
             'callback' => [$this, 'get_custom_field_values'],
             'permission_callback' => [$this, 'check_custom_field_permissions'],
@@ -354,7 +354,7 @@ class Manager {
         ]);
 
         // AI endpoints
-        register_rest_route(self::NAMESPACE, '/ai/generate-metadata', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/generate-metadata', [
             'methods' => 'POST',
             'callback' => [$this, 'generate_ai_metadata'],
             'permission_callback' => [$this, 'check_basic_permissions'],
@@ -387,7 +387,7 @@ class Manager {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/ai/improve-title', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/improve-title', [
             'methods' => 'POST',
             'callback' => [$this, 'improve_ai_title'],
             'permission_callback' => [$this, 'check_basic_permissions'],
@@ -435,7 +435,7 @@ class Manager {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/ai/improve-meta-description', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/improve-meta-description', [
             'methods' => 'POST',
             'callback' => [$this, 'improve_ai_meta_description'],
             'permission_callback' => [$this, 'check_basic_permissions'],
@@ -476,7 +476,7 @@ class Manager {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/ai/explain-suggestion', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/explain-suggestion', [
             'methods' => 'POST',
             'callback' => [$this, 'explain_ai_suggestion'],
             'permission_callback' => [$this, 'check_basic_permissions'],
@@ -507,7 +507,7 @@ class Manager {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/ai/add-dofollow-link', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/add-dofollow-link', [
             'methods' => 'POST',
             'callback' => [$this, 'add_ai_dofollow_link'],
             'permission_callback' => [$this, 'check_basic_permissions'],
@@ -529,7 +529,7 @@ class Manager {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/ai/add-keyword-paragraph', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/add-keyword-paragraph', [
             'methods' => 'POST',
             'callback' => [$this, 'add_ai_keyword_paragraph'],
             'permission_callback' => [$this, 'check_basic_permissions'],
@@ -567,7 +567,7 @@ class Manager {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/schema/enable-for-post', [
+        register_rest_route(self::REST_NAMESPACE, '/schema/enable-for-post', [
             'methods' => 'POST',
             'callback' => [$this, 'enable_schema_for_post'],
             'permission_callback' => [$this, 'check_schema_permissions'],
@@ -580,7 +580,7 @@ class Manager {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/ai/test-connection', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/test-connection', [
             'methods' => 'POST',
             'callback' => [$this, 'test_ai_connection'],
             'permission_callback' => [$this, 'check_ai_tools_permissions'],
@@ -620,7 +620,7 @@ class Manager {
         // Ask an OpenAI-compatible endpoint what models it serves. Ollama, LM
         // Studio and vLLM all answer GET {base}/models; a gateway that does not
         // simply leaves the user typing the id by hand (#721).
-        register_rest_route(self::NAMESPACE, '/ai/models', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/models', [
             'methods' => 'POST',
             'callback' => [$this, 'list_endpoint_models'],
             'permission_callback' => [$this, 'check_ai_tools_permissions'],
@@ -638,7 +638,7 @@ class Manager {
             ],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/ai/providers', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/providers', [
             'methods' => 'GET',
             'callback' => [$this, 'get_ai_providers'],
             'permission_callback' => [$this, 'check_basic_permissions'],
@@ -786,13 +786,13 @@ class Manager {
         }
 
 
-        register_rest_route(self::NAMESPACE, '/ai/status', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/status', [
             'methods' => 'GET',
             'callback' => [$this, 'get_ai_status'],
             'permission_callback' => [$this, 'check_basic_permissions'],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/ai/analyze-content', [
+        register_rest_route(self::REST_NAMESPACE, '/ai/analyze-content', [
             'methods' => 'POST',
             'callback' => [$this, 'analyze_content'],
             'permission_callback' => [$this, 'check_basic_permissions'],

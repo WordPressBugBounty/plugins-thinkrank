@@ -4070,7 +4070,10 @@ class SEO_Manager {
 
             if (!empty($site_wide_schemas)) {
                 foreach ($site_wide_schemas as $schema_type => $schema_info) {
-                    Schema_Graph::instance()->add_supporting($schema_info['data'], (string) $schema_type);
+                    Schema_Graph::instance()->add_supporting(
+                        self::claim_site_organization($schema_info['data'], (string) $schema_type),
+                        (string) $schema_type
+                    );
                 }
                 $has_site_entity_output = self::schemas_include_site_entity($site_wide_schemas);
                 $has_website_schema = isset($site_wide_schemas['WebSite']);
@@ -4317,6 +4320,32 @@ class SEO_Manager {
      * @var string[]
      */
     private const SITE_ENTITY_ORGANIZATION_TYPES = \ThinkRank\Config\Schema_Settings_Config::ORGANIZATION_TYPES;
+
+    /**
+     * Give the deployed Organization row the site organization's @id.
+     *
+     * The row is published under the Organization Type the site chose
+     * (#1763). Schema_Graph places Organization and its subtypes under
+     * `#organization` by type, but a LocalBusiness subtype goes to the
+     * LocalBusiness slot and would lose its place as the site's organization.
+     * The Site Identity fallback sets this @id for the same reason. Set at
+     * output rather than stored, so it follows the current home URL.
+     *
+     * @since 2.25.1
+     *
+     * @param mixed  $node        Deployed node.
+     * @param string $schema_type The row's schema type.
+     * @return array
+     */
+    private static function claim_site_organization($node, string $schema_type): array {
+        $node = is_array($node) ? $node : [];
+
+        if ('Organization' === $schema_type && !empty($node) && empty($node['@id'])) {
+            $node['@id'] = home_url('/#organization');
+        }
+
+        return $node;
+    }
 
     /**
      * Whether deployed schemas already describe the site's own entity.

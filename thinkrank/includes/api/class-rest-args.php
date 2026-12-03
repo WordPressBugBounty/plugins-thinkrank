@@ -50,7 +50,7 @@ class Rest_Args {
      * @since 2.0.1
      * @var string
      */
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Attach core's validator to every argument that declares a constraint.
@@ -111,7 +111,7 @@ class Rest_Args {
      */
     public static function enforce_namespace(array $endpoints): array {
         foreach ($endpoints as $route => $handlers) {
-            if (0 !== strpos((string) $route, '/' . self::NAMESPACE . '/')) {
+            if (0 !== strpos((string) $route, '/' . self::REST_NAMESPACE . '/')) {
                 continue;
             }
 
@@ -200,7 +200,7 @@ class Rest_Args {
         $offenders = [];
 
         foreach ($endpoints as $route => $handlers) {
-            if (0 !== strpos((string) $route, '/' . self::NAMESPACE . '/')) {
+            if (0 !== strpos((string) $route, '/' . self::REST_NAMESPACE . '/')) {
                 continue;
             }
 

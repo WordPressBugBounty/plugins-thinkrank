@@ -38,7 +38,7 @@ class Timeline_Endpoint {
      *
      * @since 2.22.0
      */
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     /**
      * Route base.
@@ -56,7 +56,7 @@ class Timeline_Endpoint {
      */
     public function register_routes(): void {
         register_rest_route(
-            self::NAMESPACE,
+            self::REST_NAMESPACE,
             '/' . self::REST_BASE,
             [
                 'methods'             => 'GET',

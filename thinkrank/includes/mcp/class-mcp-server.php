@@ -488,6 +488,18 @@ final class Mcp_Server {
 			);
 		}
 
+		// An empty PHP array encodes as [] even where the output schema says
+		// object, and a client validating against that schema refuses it. From
+		// WordPress 7.2 core reshapes a value by its schema; before that, only
+		// the top level is corrected below.
+		if ( function_exists( 'wp_prepare_json_value_for_client' ) ) {
+			$ability = Mcp_Tools::resolve( $name );
+			$schema  = $ability && method_exists( $ability, 'get_output_schema' ) ? $ability->get_output_schema() : null;
+			if ( is_array( $schema ) && [] !== $schema ) {
+				$result = wp_prepare_json_value_for_client( $result, $schema );
+			}
+		}
+
 		// Compact, not pretty-printed: the text block carries the whole answer a
 		// second time beside structuredContent, and the Hub refuses a site answer
 		// past 512 KB whole (#1422). Indentation is pure weight for a model.

@@ -1575,14 +1575,15 @@ class Site_Identity_Manager extends Abstract_SEO_Manager {
         // Management off: WordPress serves its own default and the editor is not
         // claiming anything is live, so there is nothing to be out of sync with.
         $managed = !empty($settings['robots_txt_enabled']);
-        $in_sync = !$managed || $served === $expected;
+        $blocked = empty($settings['allow_search_engines'] ?? true) || !get_option('blog_public');
+        $in_sync = !$managed || $served === $expected
+            || (!$blocked && 'file' === $effective['source'] && $this->served_is_current_write($served));
 
+        // A crawl block is a deliberate override, not a stale file, and the
+        // admin needs to be told which of the two they are looking at.
         $reason = '';
         if (!$in_sync) {
-            // A crawl block is a deliberate override, not a stale file, and the
-            // admin needs to be told which of the two they are looking at.
-            $blocked = empty($settings['allow_search_engines'] ?? true) || !get_option('blog_public');
-            $reason  = $blocked ? 'crawl_blocked' : 'file_drift';
+            $reason = $blocked ? 'crawl_blocked' : 'file_drift';
         }
 
         return [
@@ -1593,6 +1594,31 @@ class Site_Identity_Manager extends Abstract_SEO_Manager {
             'out_of_sync_reason' => $reason,
             'url' => home_url('/robots.txt'),
         ];
+    }
+
+    /**
+     * Whether a physical robots.txt is the one a sync would write now.
+     *
+     * sync_robots_txt_file() writes render_robots_txt_file(): the saved body,
+     * the Sitemap lines composed at render time, and whatever other plugins
+     * add on the `robots_txt` filter. The editor's body carries neither of
+     * the last two, so a file ThinkRank had just written read as drifted on
+     * any site with such a plugin (WooCommerce adds five `Disallow` lines),
+     * and rewriting it could never clear the warning (#1766).
+     *
+     * Not asked under a site-wide crawl block. The write is then the generated
+     * `Disallow: /` while the editor shows the saved rules, and that case
+     * keeps reporting out of sync with its own reason.
+     *
+     * @since 2.25.1
+     *
+     * @param string $served Body of the physical file, header and AI block stripped.
+     * @return bool
+     */
+    private function served_is_current_write(string $served): bool {
+        $written = $this->strip_ai_crawler_block($this->strip_robots_header($this->render_robots_txt_file()));
+
+        return $served === $written;
     }
 
     /**

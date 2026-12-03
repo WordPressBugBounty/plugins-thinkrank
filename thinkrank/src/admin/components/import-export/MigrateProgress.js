@@ -34,6 +34,7 @@ const MigrateProgress = ({ progress }) => {
 		failed,
 		keywordsTruncated,
 		proRequired,
+		kept,
 		rejected,
 	} = progress;
 
@@ -58,6 +59,11 @@ const MigrateProgress = ({ progress }) => {
 	if (proRequired > 0) {
 		stats.push(
 			`${__('Needs ThinkRank Pro', 'thinkrank')}: ${proRequired.toLocaleString()}`
+		);
+	}
+	if (kept > 0) {
+		stats.push(
+			`${__('Kept existing values', 'thinkrank')}: ${kept.toLocaleString()}`
 		);
 	}
 	if (rejected > 0) {

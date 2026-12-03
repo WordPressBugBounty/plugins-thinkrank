@@ -1756,22 +1756,27 @@ class Builder_Content {
     /**
      * Bricks' content-area meta key, preferring Bricks' own constant.
      *
+     * Public so the site-wide answer-content queries in SEO_Analyzer search
+     * the same key this class reads (#1762).
+     *
      * @since 2.2.1
      *
      * @return string
      */
-    private static function bricks_meta_key(): string {
+    public static function bricks_meta_key(): string {
         return self::bricks_constant('BRICKS_DB_PAGE_CONTENT', self::BRICKS_CONTENT_META_KEY);
     }
 
     /**
      * Bricks' editor-mode meta key, preferring Bricks' own constant.
      *
+     * Public for the same reason as {@see bricks_meta_key()} (#1762).
+     *
      * @since 2.2.1
      *
      * @return string
      */
-    private static function bricks_editor_mode_key(): string {
+    public static function bricks_editor_mode_key(): string {
         return self::bricks_constant('BRICKS_DB_EDITOR_MODE', self::BRICKS_EDITOR_MODE_META_KEY);
     }
 

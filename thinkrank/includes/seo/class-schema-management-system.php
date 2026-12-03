@@ -692,7 +692,19 @@ class Schema_Management_System extends Abstract_SEO_Manager {
         }
 
         $schema_validator = new \ThinkRank\SEO\Schema_Validator();
-        $validator_validation = $schema_validator->validate_schema($schema_data);
+
+        // The site's Organization is published under the Organization Type the
+        // site chose (#1763), which can be Corporation or NGO (no spec of their
+        // own) or a LocalBusiness subtype (whose spec wants an address). It is
+        // still the Organization entity, so it is held to Organization's rules:
+        // otherwise picking a type failed validation and the redeploy was
+        // skipped, leaving the old node on the page.
+        $to_validate = $schema_data;
+        if ('Organization' === $schema_type && Schema_Settings_Config::is_organization_type($schema_data['@type'] ?? null)) {
+            $to_validate['@type'] = 'Organization';
+        }
+
+        $validator_validation = $schema_validator->validate_schema($to_validate);
 
         // Map Schema_Validator validation to our format
         if ($validator_validation) {
@@ -3037,6 +3049,9 @@ class Schema_Management_System extends Abstract_SEO_Manager {
             'favicon_url' => $site_identity_settings['favicon_url'] ?? '',
             // Schema Manager organization settings (highest priority)
             'organization_name' => $schema_settings['organization_name'] ?? '',
+            // Read by populate_organization_schema() for the node's @type, so
+            // the deployed Organization carries the type the site chose (#1763).
+            'organization_type' => $schema_settings['organization_type'] ?? 'Organization',
             'organization_description' => $schema_settings['organization_description'] ?? '',
             'organization_url' => $schema_settings['organization_url'] ?? '',
 

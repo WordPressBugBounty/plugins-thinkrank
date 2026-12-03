@@ -34,7 +34,7 @@ if (!defined('ABSPATH')) {
  */
 class Duplicate_Tags_Endpoint {
 
-    private const NAMESPACE = 'thinkrank/v1';
+    private const REST_NAMESPACE = 'thinkrank/v1';
 
     private const REST_BASE = 'duplicate-tags';
 
@@ -44,13 +44,13 @@ class Duplicate_Tags_Endpoint {
      * @return void
      */
     public function register_routes(): void {
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE, [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE, [
             'methods'             => 'GET',
             'callback'            => [$this, 'get_state'],
             'permission_callback' => [$this, 'check_permissions'],
         ]);
 
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE . '/scan', [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE . '/scan', [
             'methods'             => 'POST',
             'callback'            => [$this, 'scan'],
             'permission_callback' => [$this, 'check_permissions'],
@@ -61,7 +61,7 @@ class Duplicate_Tags_Endpoint {
             $families[$family] = ['type' => 'boolean'];
         }
 
-        register_rest_route(self::NAMESPACE, '/' . self::REST_BASE . '/settings', [
+        register_rest_route(self::REST_NAMESPACE, '/' . self::REST_BASE . '/settings', [
             'methods'             => 'POST',
             'callback'            => [$this, 'save_settings'],
             'permission_callback' => [$this, 'check_permissions'],
