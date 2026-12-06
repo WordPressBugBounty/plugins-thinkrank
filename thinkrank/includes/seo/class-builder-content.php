@@ -816,6 +816,10 @@ class Builder_Content {
         // still the body, and a post with both gets both (#827).
         $content = self::append_acf_text((int) $post->ID, $content);
 
+        // The same for JetEngine meta fields, which its Dynamic Field widget
+        // prints by meta key, so the builder tree holds no words (#1596).
+        $content = self::append_jet_engine_text($post, $content);
+
         /**
          * Filter the content ThinkRank analyzes for a post.
          *
@@ -1176,6 +1180,231 @@ class Builder_Content {
         }
 
         return false;
+    }
+
+    /**
+     * JetEngine field types whose value is copy a visitor reads.
+     *
+     * The same allowlist as ACF: a media, select, date, number or posts field
+     * holds an identifier or a setting, not text.
+     *
+     * @since 2.24.1
+     */
+    private const JET_ENGINE_TEXT_FIELD_TYPES = ['text', 'textarea', 'wysiwyg'];
+
+    /**
+     * Append the post's JetEngine field text to the content being analyzed.
+     *
+     * JetEngine keeps its meta fields in post meta, one row per field name, and
+     * its Dynamic Field widget only names the meta key it prints. An Elementor
+     * product page built from those widgets therefore held no words anywhere
+     * ThinkRank looked, and scored as empty (#1596).
+     *
+     * Reads the fields JetEngine registered for the post's type, through
+     * JetEngine's own meta box registry, the same way the ACF pass reads ACF:
+     * appended to the body, never substituted for it, and not reached by
+     * visible_content().
+     *
+     * @since 2.24.1
+     *
+     * @param \WP_Post $post    Post being analyzed.
+     * @param string   $content Content resolved so far.
+     * @return string Content with the JetEngine text appended.
+     */
+    private static function append_jet_engine_text(\WP_Post $post, string $content): string {
+        $post_id = (int) $post->ID;
+
+        if ($post_id <= 0 || !function_exists('jet_engine')) {
+            return $content;
+        }
+
+        $fields = self::jet_engine_fields((string) get_post_type($post_id));
+
+        if (empty($fields)) {
+            return $content;
+        }
+
+        /**
+         * Whether to read JetEngine meta field values into the analyzed content.
+         *
+         * A field that is registered but not printed on the page would still be
+         * counted, so this is the way to narrow or switch off the pass.
+         *
+         * @since 2.24.1
+         *
+         * @param bool $enabled Whether to read JetEngine values.
+         * @param int  $post_id Post being analyzed.
+         */
+        if (!apply_filters('thinkrank_analyze_jet_engine_fields', true, $post_id)) {
+            return $content;
+        }
+
+        $parts = self::jet_engine_text_parts($fields, static function (string $name) use ($post_id) {
+            return get_post_meta($post_id, $name, true);
+        });
+
+        /**
+         * The HTML fragments extracted from this post's JetEngine fields.
+         *
+         * Each entry is already wrapped in <h2> or <p>, or is a WYSIWYG value's
+         * own markup.
+         *
+         * @since 2.24.1
+         *
+         * @param string[] $parts   Extracted fragments.
+         * @param int      $post_id Post being analyzed.
+         */
+        $parts = (array) apply_filters('thinkrank_jet_engine_analyzable_parts', $parts, $post_id);
+
+        if (empty($parts)) {
+            return $content;
+        }
+
+        $appended = implode("\n", $parts);
+
+        return '' === trim($content) ? $appended : $content . "\n" . $appended;
+    }
+
+    /**
+     * The meta fields JetEngine registered for a post type.
+     *
+     * Covers the fields of a JetEngine post type and of every meta box shown on
+     * it. Empty while JetEngine is not active.
+     *
+     * @since 2.24.1
+     *
+     * @param string $post_type Post type.
+     * @return array<int,array<string,mixed>> JetEngine field definitions.
+     */
+    public static function jet_engine_fields(string $post_type): array {
+        if ('' === $post_type || !function_exists('jet_engine')) {
+            return [];
+        }
+
+        $engine     = jet_engine();
+        $meta_boxes = is_object($engine) && isset($engine->meta_boxes) && is_object($engine->meta_boxes)
+            ? $engine->meta_boxes
+            : null;
+
+        if (null === $meta_boxes) {
+            return [];
+        }
+
+        $fields = [];
+
+        try {
+            if (method_exists($meta_boxes, 'get_meta_fields_for_object')) {
+                $fields = $meta_boxes->get_meta_fields_for_object($post_type);
+            } elseif (method_exists($meta_boxes, 'get_registered_fields')) {
+                $registered = $meta_boxes->get_registered_fields();
+                $fields     = is_array($registered) ? ($registered[$post_type] ?? []) : [];
+            }
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        return is_array($fields) ? array_values(array_filter($fields, 'is_array')) : [];
+    }
+
+    /**
+     * Collect the copy held in a list of JetEngine fields.
+     *
+     * Tabs, accordions and their end markers sit in the same list as the
+     * fields, with an `object_type` other than `field`, and hold no value. A
+     * repeater keeps its rows as one meta value, keyed `item-0`, `item-1`, ...,
+     * each row keyed by its sub field names, and is walked with its
+     * `repeater-fields` as the definitions.
+     *
+     * @since 2.24.1
+     *
+     * @param array<int,array<string,mixed>> $fields Field definitions.
+     * @param callable                       $value  Reads a field's value by name.
+     * @return string[] HTML fragments.
+     */
+    private static function jet_engine_text_parts(array $fields, callable $value): array {
+        $parts = [];
+
+        foreach ($fields as $field) {
+            if (!is_array($field)) {
+                continue;
+            }
+
+            $object_type = isset($field['object_type']) ? (string) $field['object_type'] : 'field';
+            $name        = isset($field['name']) ? (string) $field['name'] : '';
+            $type        = isset($field['type']) ? (string) $field['type'] : '';
+
+            if ('field' !== $object_type || '' === $name) {
+                continue;
+            }
+
+            if ('repeater' === $type) {
+                $rows        = $value($name);
+                $definitions = isset($field['repeater-fields']) && is_array($field['repeater-fields'])
+                    ? $field['repeater-fields']
+                    : [];
+
+                if (!is_array($rows) || empty($definitions)) {
+                    continue;
+                }
+
+                foreach ($rows as $row) {
+                    if (!is_array($row)) {
+                        continue;
+                    }
+
+                    $parts = array_merge($parts, self::jet_engine_text_parts(
+                        $definitions,
+                        static function (string $sub_name) use ($row) {
+                            return $row[$sub_name] ?? null;
+                        }
+                    ));
+                }
+
+                continue;
+            }
+
+            if (!in_array($type, self::JET_ENGINE_TEXT_FIELD_TYPES, true)) {
+                continue;
+            }
+
+            $part = self::text_field_part($type, $name, $value($name));
+
+            if (null !== $part) {
+                $parts[] = $part;
+            }
+        }
+
+        return $parts;
+    }
+
+    /**
+     * One text field's value as an HTML fragment, or null when it holds no copy.
+     *
+     * @since 2.24.1
+     *
+     * @param string $type  Field type: text, textarea or wysiwyg.
+     * @param string $name  Field name.
+     * @param mixed  $value Stored value.
+     * @return string|null
+     */
+    private static function text_field_part(string $type, string $name, $value): ?string {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $text = trim(wp_strip_all_tags($value));
+
+        if ('' === $text || self::is_machine_data($text)) {
+            return null;
+        }
+
+        if ('wysiwyg' === $type) {
+            $html = trim(wp_kses_post(wpautop($value)));
+
+            return '' === $html ? null : $html;
+        }
+
+        return self::is_heading_field($name) ? '<h2>' . $text . '</h2>' : '<p>' . $text . '</p>';
     }
 
     /**

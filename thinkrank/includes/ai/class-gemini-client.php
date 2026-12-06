@@ -564,7 +564,14 @@ class Gemini_Client {
                 $status = wp_remote_retrieve_response_code($response);
                 if (429 === $status || $status >= 500) {
                     $is_transient = true;
-                    $retry_after = (int) wp_remote_retrieve_header($response, 'retry-after');
+                    // Gemini puts the delay in the body (RetryInfo.retryDelay),
+                    // not in a Retry-After header, and a daily quota does not
+                    // lift within this request, so it is not retried (#1627).
+                    $decoded     = json_decode((string) wp_remote_retrieve_body($response), true);
+                    $retry_after = Rate_Limit::retry_after($response, $decoded);
+                    if (429 === $status && Rate_Limit::is_long_term($decoded)) {
+                        $is_transient = false;
+                    }
                 }
             }
 

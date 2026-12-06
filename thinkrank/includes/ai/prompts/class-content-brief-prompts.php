@@ -30,6 +30,95 @@ if (!defined('ABSPATH')) {
 class Content_Brief_Prompts {
 
     /**
+     * JSON Schema of the brief object the prompt below asks for.
+     *
+     * The brief carries a whole HTML article in `content_body`, so a single
+     * unescaped double quote in the model's text made the entire object
+     * unparseable (#1793). A provider that can constrain its output to a
+     * schema (Claude's structured outputs) is given this one, and then
+     * escapes quotes itself. It mirrors the example in
+     * build_content_brief_prompt() key for key: keep the two in step.
+     *
+     * Written to the subset structured outputs accept: every object closes
+     * with `additionalProperties: false`, and there are no length or numeric
+     * bounds.
+     *
+     * @since 2.26.0
+     *
+     * @return array<string, mixed>
+     */
+    public static function brief_json_schema(): array {
+        $strings = ['type' => 'array', 'items' => ['type' => 'string']];
+        $object  = static function (array $properties): array {
+            return [
+                'type'                 => 'object',
+                'properties'           => $properties,
+                'required'             => array_keys($properties),
+                'additionalProperties' => false,
+            ];
+        };
+        $title_description = $object(['title' => ['type' => 'string'], 'description' => ['type' => 'string']]);
+
+        return $object([
+            'title_suggestions'      => $strings,
+            'meta_descriptions'      => $strings,
+            'url_slugs'              => $strings,
+            'outline'                => [
+                'type'  => 'array',
+                'items' => $object([
+                    'heading'    => ['type' => 'string'],
+                    'level'      => ['type' => 'integer'],
+                    'word_count' => ['type' => 'integer'],
+                    'key_points' => $strings,
+                    'keywords'   => $strings,
+                ]),
+            ],
+            'focus_keyword_analysis' => $object([
+                'primary_placement'     => $strings,
+                'secondary_integration' => $strings,
+                'density_guidelines'    => $strings,
+            ]),
+            'related_keywords'       => $strings,
+            'internal_linking'       => $strings,
+            'social_media'           => $object([
+                'open_graph'   => $title_description,
+                'twitter_card' => $title_description,
+            ]),
+            'schema_markup'          => $object([
+                'recommended_types' => $strings,
+                'key_properties'    => $strings,
+                'faq_questions'     => $strings,
+            ]),
+            'visual_content'         => $object([
+                'image_recommendations'     => [
+                    'type'  => 'array',
+                    'items' => $object([
+                        'type'        => ['type' => 'string'],
+                        'description' => ['type' => 'string'],
+                        'alt_text'    => ['type' => 'string'],
+                    ]),
+                ],
+                'infographic_opportunities' => $strings,
+            ]),
+            'competitor_analysis'    => $object([
+                'content_gaps'         => $strings,
+                'unique_angles'        => $strings,
+                'unanswered_questions' => $strings,
+            ]),
+            'call_to_actions'        => [
+                'type'  => 'array',
+                'items' => $object(['text' => ['type' => 'string'], 'placement' => ['type' => 'string']]),
+            ],
+            'writing_guidelines'     => $object([
+                'tone_recommendations' => $strings,
+                'key_messages'         => $strings,
+                'format_suggestions'   => $strings,
+            ]),
+            'content_body'           => ['type' => 'string'],
+        ]);
+    }
+
+    /**
      * Build content brief generation prompt
      *
      * @since 1.0.0

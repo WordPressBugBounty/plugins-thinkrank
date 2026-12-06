@@ -4,7 +4,7 @@ Tags: seo, ai seo, schema, xml sitemap, google search console
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.25.1
+Stable tag: 2.26.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -263,6 +263,20 @@ The assets are built from `src/` with `@wordpress/scripts` (webpack), which writ
 
 == Changelog ==
 
+= 2.26.0 =
+Release Date: 2026-12-06
+
+- New: Content analysis and word count read the text in JetEngine meta fields
+- New: Filling missing alt text with AI waits out a short rate limit, then carries on
+- Improved: Image SEO shows the AI model images are sent to, and uses the model you selected
+- Improved: Security Enhancement
+- Fixed: Switching a sitemap on in the Content Type Matrix adds it to the sitemap index
+- Fixed: Articles on a person's site name the Person you deployed as their publisher
+- Fixed: A content brief the AI returns in a broken format shows an error instead of saving empty
+- Fixed: Rank Math migration keeps the post types and taxonomies you left out of its sitemap
+- Fixed: Old category URLs redirect again after Rank Math or Slim SEO is deactivated
+- Fixed: The Organization description in schema follows the language with WPML and Polylang
+
 = 2.25.1 =
 Release Date: 2026-12-02
 
@@ -311,22 +325,12 @@ Release Date: 2026-11-25
 - Fixed: The editor Schema tab loads and saves on post types without custom fields support
 - Fixed: AI visits are counted once and on the day they happened, on quiet pages too
 
-= 2.23.0 =
-Release Date: 2026-11-22
-
-- New: Regression Guard checks what a page serves to Google and shows what changed since last check
-- New: Check any post from the editor before and after an update, under Advanced
-- New: Duplicate Tags finds title, canonical, robots, social and schema tags printed twice
-- New: Switch on removal of the copies another plugin or your theme prints, one tag family at a time
-- New: The Site Audit flags duplicate head tags and offers a one-click fix
-- New: AI assistants can check what a page serves and read or manage duplicate tags
-
 [See changelog for all versions](https://thinkrank.ai/changelog/).
 
 == Upgrade Notice ==
 
+= 2.26.0 =
+Content analysis now reads JetEngine meta fields, and the AI alt text fill waits out short rate limits. Fixes Content Type Matrix sitemap switches missing from the sitemap index, and broken content briefs saved empty. Recommended for all sites.
+
 = 2.25.1 =
 Compatible with WordPress 7.2 and PHP 8.6. Fixes Squirrly migration importing the wrong row for a post, Organization Type missing from the published schema, and Bulk Snippets removing secondary focus keywords. Recommended for all sites.
-
-= 2.25.0 =
-Robots.txt now warns when a noindex page is blocked from crawling, and XML Sitemap opens with an overview and a status per sitemap. Fixes the SEO title missing from the browser tab on Divi, and FAQ schema printed twice with Elementor accordions. Recommended for all sites.

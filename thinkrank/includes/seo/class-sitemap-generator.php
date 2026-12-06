@@ -4936,6 +4936,81 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
     }
 
     /**
+     * Bring a saved child list in line with one object's inclusion switch.
+     *
+     * The Content Type Matrix writes a single `include_` / `exclude_` flag, but
+     * an index-mode site publishes the children listed in `sitemap_urls`, and
+     * every later regeneration keeps a list it is handed. So a switch turned On
+     * for an object with no child row stayed On in the matrix while the index
+     * never gained the child, and the object's URLs were published nowhere
+     * (#1791). This adds or removes exactly that object's child, using the same
+     * eligibility tests build_segmented_sitemap_urls() applies, and leaves
+     * every other entry alone.
+     *
+     * @since 2.26.0
+     *
+     * @param array  $settings Sitemap settings with the new flag applied.
+     * @param string $group    Entity group: `post_type` or `taxonomy`.
+     * @param string $slug     Post type or taxonomy slug.
+     * @return array|null The updated child list, or null when the settings hold
+     *                    no saved list to reconcile (flat mode, or index mode
+     *                    whose children are still synthesized on generation).
+     */
+    public function reconcile_child_for_object(array $settings, string $group, string $slug): ?array {
+        $children = is_array($settings['sitemap_urls'] ?? null) ? $settings['sitemap_urls'] : [];
+
+        // Same test maybe_promote_to_index() uses to decide whether a saved list
+        // is kept: with one entry or none, generation builds the set itself
+        // from the flags, so there is nothing stale to fix.
+        if (empty($settings['use_sitemap_index']) || count($children) <= 1) {
+            return null;
+        }
+
+        $flag = \ThinkRank\SEO\Content_Type_Settings::sitemap_flag_key($group, $slug);
+
+        // Posts, pages, categories and tags have aggregate children of their
+        // own type names, which the narrow #398 helper already handles.
+        if (isset(self::INCLUSION_CHILD_TYPES[$flag])) {
+            return $this->apply_inclusion_flags_to_children($children, [$flag], $settings);
+        }
+
+        if ('post_type' === $group) {
+            $eligible = post_type_exists($slug) && $this->should_include_post_type($slug);
+        } elseif ('taxonomy' === $group) {
+            // A post type of the same slug owns that filename (see
+            // build_segmented_sitemap_urls()), so its child is not ours to add
+            // or remove.
+            if (post_type_exists($slug)) {
+                return $children;
+            }
+            $eligible = taxonomy_exists($slug) && $this->should_include_taxonomy($slug);
+        } else {
+            return $children;
+        }
+
+        $included = $eligible
+            && \ThinkRank\SEO\Content_Type_Settings::is_included_in_sitemap($group, $slug, $settings);
+
+        $present = in_array($slug, array_column(array_filter($children, 'is_array'), 'type'), true);
+
+        if ($included && !$present) {
+            $children[] = $this->build_child_sitemap_entry(
+                $slug,
+                $settings['custom_url_pattern'] ?? 'sitemap-{type}.xml'
+            );
+        } elseif (!$included && $present) {
+            $children = array_values(array_filter(
+                $children,
+                static function ($entry) use ($slug): bool {
+                    return (is_array($entry) ? ($entry['type'] ?? '') : '') !== $slug;
+                }
+            ));
+        }
+
+        return $children;
+    }
+
+    /**
      * Build one child sitemap entry, resolving its filename from the url pattern.
      *
      * @since 1.31.0

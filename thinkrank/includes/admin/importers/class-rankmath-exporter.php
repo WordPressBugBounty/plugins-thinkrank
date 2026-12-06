@@ -706,10 +706,8 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
                         'title_format'      => $this->convert_image_tokens($general['img_title_format'] ?? ''),
                     ],
                     'analytics_connected' => !empty($general['console_email']),
-                    // ThinkRank's sitemap only models posts/pages/categories/tags,
-                    // image inclusion, links-per-file and ping-search-engines; Rank
-                    // Math's per-CPT / per-taxonomy toggles (and its authors/HTML
-                    // sitemaps) have no equivalent and are intentionally not captured.
+                    // Rank Math's authors and HTML sitemaps have no ThinkRank
+                    // equivalent and are not captured.
                     'sitemap_settings' => [
                         'include_posts'           => ($sitemap['pt_post_sitemap'] ?? 'off') === 'on',
                         'include_pages'           => ($sitemap['pt_page_sitemap'] ?? 'off') === 'on',
@@ -730,6 +728,9 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
                         // strings — ThinkRank's exclude format.
                         'exclude_posts'           => (string) ($sitemap['exclude_posts'] ?? ''),
                         'exclude_terms'           => (string) ($sitemap['exclude_terms'] ?? ''),
+                        // Every other post type and taxonomy switch, which
+                        // ThinkRank's include_/exclude_<slug> flags model (#1794).
+                        'type_inclusions'         => $this->extract_rm_type_inclusions($sitemap),
                         'has_data'                => !empty($sitemap),
                     ],
                     // FULL raw Rank Math option sets, redacted. The curated
@@ -2070,6 +2071,48 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
         }
 
         return ['entries' => $entries, 'truncated' => $truncated];
+    }
+
+    /**
+     * Rank Math's per-type sitemap switches, beyond the four built-ins.
+     *
+     * Rank Math stores one `pt_<slug>_sitemap` per post type and one
+     * `tax_<slug>_sitemap` per taxonomy. Posts, pages, categories and tags
+     * already map to the include_posts / pages / categories / tags flags
+     * above; every other switch was dropped, so a custom post type or
+     * taxonomy the site owner had taken out of Rank Math's sitemap was
+     * published again after the import (#1794). Only values Rank Math
+     * actually stored are carried, for whatever slugs it stored them, and the
+     * migration decides which of those types ThinkRank can emit.
+     *
+     * @since 2.26.0
+     *
+     * @param array $sitemap rank-math-options-sitemap.
+     * @return array{post_type: array<string, bool>, taxonomy: array<string, bool>}
+     */
+    private function extract_rm_type_inclusions(array $sitemap): array {
+        $built_in = [
+            'post_type' => ['post', 'page'],
+            'taxonomy'  => ['category', 'post_tag'],
+        ];
+        $out = ['post_type' => [], 'taxonomy' => []];
+
+        foreach ($sitemap as $key => $value) {
+            if (!is_string($key) || !preg_match('/^(pt|tax)_(.+)_sitemap$/', $key, $m)) {
+                continue;
+            }
+
+            $group = 'pt' === $m[1] ? 'post_type' : 'taxonomy';
+            $slug  = $m[2];
+
+            if (in_array($slug, $built_in[$group], true) || !in_array($value, ['on', 'off'], true)) {
+                continue;
+            }
+
+            $out[$group][$slug] = 'on' === $value;
+        }
+
+        return $out;
     }
 
     /**

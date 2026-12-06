@@ -2,14 +2,14 @@
 # This file is distributed under the GPL v2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: ThinkRank 2.25.1\n"
+"Project-Id-Version: ThinkRank 2.26.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/thinkrank\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-02T10:00:12+00:00\n"
+"POT-Creation-Date: 2026-12-06T09:54:57+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: thinkrank\n"
@@ -600,7 +600,7 @@ msgstr ""
 #: assets/admin.js:132
 #: assets/admin.js:140
 #: assets/admin.js:237
-#: assets/admin.js:316
+#: assets/admin.js:319
 #: assets/beaver.js:22
 #: assets/bricks.js:22
 #: assets/divi.js:22
@@ -812,7 +812,7 @@ msgstr ""
 #. translators: 1: post type label, 2: the field's visible label.
 #: includes/abilities/class-ability-base.php:130
 #: includes/abilities/settings/class-settings-key-map.php:481
-#: assets/admin.js:305
+#: assets/admin.js:308
 #, php-format,js-format
 msgid "%1$s: %2$s"
 msgstr ""
@@ -2185,7 +2185,7 @@ msgid "Fill Missing ThinkRank Image Alt Text"
 msgstr ""
 
 #: includes/abilities/media/class-fill-missing-alt-text.php:35
-msgid "Fill in missing alt text across the Media Library, in batches, from the site's alt text template or, with alt_source ai, by having the AI provider describe each image. AI costs one paid request per image and batches are capped at 10: ask the user before using it, and watch ai_budget in the result to stop before the daily limit. An image the AI cannot describe is left as it was and listed in failures, never filled from the template. Template filler is skipped and counted in skipped_low_quality. With dry_run true, only template values are previewed: nothing is written and no AI request is made. An explicit AI source cannot use dry_run. Returns how many images were updated plus remaining and next_offset; call again with that offset until done is true. Images that already have alt text are skipped unless overwrite is true. Call list-images with alt_status 'missing' first to see how many need filling, and update-image-alt-text when you want to write one image yourself. Caches holding the old alt text are cleared where possible; check cache.warnings and pass on anything the user still has to clear by hand. With the AI source, caption and description (default: the saved media_ai_caption and media_ai_description) also write each image's caption and description from the same request, filling only empty ones unless overwrite is true; they are reported per image in changes, and undo from the activity log restores alt text only."
+msgid "Fill in missing alt text across the Media Library, in batches, from the site's alt text template or, with alt_source ai, by having the AI provider describe each image. AI costs one paid request per image and batches are capped at 10: ask the user before using it, and watch ai_budget in the result to stop before the daily limit. An image the AI cannot describe is left as it was and listed in failures, never filled from the template. When the AI provider rate-limits a request, the batch stops at that image, leaves it as it was and returns rate_limited: wait and continue from next_offset, or stop on a long-term quota. Template filler is skipped and counted in skipped_low_quality. With dry_run true, only template values are previewed: nothing is written and no AI request is made. An explicit AI source cannot use dry_run. Returns how many images were updated plus remaining and next_offset; call again with that offset until done is true. Images that already have alt text are skipped unless overwrite is true. Call list-images with alt_status 'missing' first to see how many need filling, and update-image-alt-text when you want to write one image yourself. Caches holding the old alt text are cleared where possible; check cache.warnings and pass on anything the user still has to clear by hand. With the AI source, caption and description (default: the saved media_ai_caption and media_ai_description) also write each image's caption and description from the same request, filling only empty ones unless overwrite is true; they are reported per image in changes, and undo from the activity log restores alt text only."
 msgstr ""
 
 #: includes/abilities/media/class-fill-missing-alt-text.php:70
@@ -2241,7 +2241,7 @@ msgid "Each image this batch wrote, with its alt text before and after. The site
 msgstr ""
 
 #: includes/abilities/media/class-fill-missing-alt-text.php:156
-msgid "Only on an AI batch: where this value came from. template means the AI provider could not describe the image and the template was used instead."
+msgid "Only on an AI batch: where this value came from. template means the AI provider could not describe the image and the template was used instead. original means a cropped image copied the text of the image it was cropped from, and svg means an SVG used its own title; neither made an AI request."
 msgstr ""
 
 #: includes/abilities/media/class-fill-missing-alt-text.php:158
@@ -2288,7 +2288,15 @@ msgstr ""
 msgid "The first AI failure in this batch, such as an API error or refusal, or an empty string."
 msgstr ""
 
-#: includes/abilities/media/class-fill-missing-alt-text.php:237
+#: includes/abilities/media/class-fill-missing-alt-text.php:210
+msgid "Only when the AI provider refused a request with a rate limit (429). The batch stopped at that image and sent none of the rest; the image is left as it was and is not listed in failures, and next_offset points at it. When long_term is false, wait retry_after seconds and call again with next_offset. When long_term is true (a daily quota or a spent balance), stop and tell the user the run can continue after the provider resets the quota."
+msgstr ""
+
+#: includes/abilities/media/class-fill-missing-alt-text.php:215
+msgid "Seconds the provider asked to wait, or 0 when it did not say."
+msgstr ""
+
+#: includes/abilities/media/class-fill-missing-alt-text.php:250
 msgid "dry_run previews template candidates only. It cannot preview AI output or spend AI requests."
 msgstr ""
 
@@ -3731,7 +3739,7 @@ msgstr ""
 #: thinkrank.php:163
 #: assets/admin.js:106
 #: assets/admin.js:240
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Dashboard"
 msgstr ""
 
@@ -3740,7 +3748,7 @@ msgstr ""
 #: includes/admin/class-manager.php:548
 #: assets/admin.js:57
 #: assets/admin.js:240
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Essential SEO"
 msgstr ""
 
@@ -3750,14 +3758,14 @@ msgstr ""
 #: includes/core/class-capability-manager.php:118
 #: assets/admin.js:57
 #: assets/admin.js:240
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "AI Tools"
 msgstr ""
 
 #: includes/admin/class-manager.php:277
 #: includes/admin/class-manager.php:278
 #: assets/admin.js:240
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Usages"
 msgstr ""
 
@@ -3772,8 +3780,8 @@ msgstr ""
 #: assets/admin.js:197
 #: assets/admin.js:240
 #: assets/admin.js:249
-#: assets/admin.js:302
-#: assets/admin.js:316
+#: assets/admin.js:305
+#: assets/admin.js:319
 msgid "Settings"
 msgstr ""
 
@@ -3897,10 +3905,10 @@ msgstr ""
 #: assets/admin.js:24
 #: assets/admin.js:102
 #: assets/admin.js:149
-#: assets/admin.js:290
-#: assets/admin.js:300
-#: assets/admin.js:301
-#: assets/admin.js:302
+#: assets/admin.js:293
+#: assets/admin.js:303
+#: assets/admin.js:304
+#: assets/admin.js:305
 #: assets/beaver.js:16
 #: assets/beaver.js:22
 #: assets/beaver.js:28
@@ -3927,7 +3935,7 @@ msgstr ""
 #: includes/admin/class-post-list-columns.php:778
 #: assets/admin.js:134
 #: assets/admin.js:189
-#: assets/admin.js:286
+#: assets/admin.js:289
 #: assets/beaver.js:37
 #: assets/bricks.js:37
 #: assets/divi.js:37
@@ -3940,7 +3948,7 @@ msgstr ""
 #: includes/admin/class-manager.php:975
 #: assets/admin.js:115
 #: assets/admin.js:244
-#: assets/admin.js:303
+#: assets/admin.js:306
 #: assets/beaver.js:28
 #: assets/bricks.js:28
 #: assets/divi.js:28
@@ -4193,7 +4201,7 @@ msgstr ""
 #: assets/admin.js:254
 #: assets/admin.js:256
 #: assets/admin.js:257
-#: assets/admin.js:327
+#: assets/admin.js:330
 #: assets/beaver.js:37
 #: assets/bricks.js:37
 #: assets/divi.js:37
@@ -4504,7 +4512,7 @@ msgstr ""
 #: assets/admin.js:106
 #: assets/admin.js:177
 #: assets/admin.js:197
-#: assets/admin.js:316
+#: assets/admin.js:319
 #: assets/setup-wizard.js:4
 msgid "Redirections"
 msgstr ""
@@ -4512,7 +4520,7 @@ msgstr ""
 #: includes/admin/importers/class-snapshot-migrator.php:4054
 #: assets/admin.js:57
 #: assets/admin.js:197
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "404 Logs"
 msgstr ""
 
@@ -5054,44 +5062,77 @@ msgstr ""
 msgid "ThinkRank has reached its daily AI limit of %d requests, so this request was not sent to your AI provider. The count resets at midnight, site time."
 msgstr ""
 
-#: includes/ai/class-vision-client.php:360
+#: includes/ai/class-vision-client.php:368
 msgid "No AI provider is selected. Choose OpenAI, Anthropic or Gemini in Settings → AI Provider."
 msgstr ""
 
-#: includes/ai/class-vision-client.php:368
+#: includes/ai/class-vision-client.php:376
 msgid "Your OpenAI-compatible endpoint is not set up for images. Set a base URL and model id, and turn on \"This model can describe images\" in Settings → AI Provider."
 msgstr ""
 
-#: includes/ai/class-vision-client.php:376
-#: includes/ai/class-vision-client.php:406
-msgid "The image file could not be read, or is larger than the provider allows."
-msgstr ""
-
 #. translators: %s: AI provider name.
-#: includes/ai/class-vision-client.php:394
+#: includes/ai/class-vision-client.php:399
 #, php-format
 msgid "The %s provider cannot describe images. Switch to OpenAI, Anthropic or Gemini in Settings → AI Provider."
 msgstr ""
 
-#: includes/ai/class-vision-client.php:401
+#: includes/ai/class-vision-client.php:406
 msgid "No AI API key configured."
 msgstr ""
 
-#: includes/ai/class-vision-client.php:439
-#: includes/seo/class-image-seo-manager.php:1731
+#: includes/ai/class-vision-client.php:492
+#: includes/seo/class-image-seo-manager.php:1990
 msgid "The AI returned no description for this image."
 msgstr ""
 
-#: includes/ai/class-vision-client.php:536
+#: includes/ai/class-vision-client.php:589
 msgid "The AI reply was not in the expected format, so nothing was written for this image."
 msgstr ""
 
-#: includes/ai/class-vision-client.php:780
+#. translators: %s: the image's file type, such as image/svg+xml.
+#: includes/ai/class-vision-client.php:669
+#, php-format
+msgid "The AI provider cannot read this image format (%s). Write its alt text by hand."
+msgstr ""
+
+#: includes/ai/class-vision-client.php:675
+msgid "The image file is missing from the uploads folder, so the AI provider has nothing to read."
+msgstr ""
+
+#: includes/ai/class-vision-client.php:680
+msgid "The image is larger than the AI provider allows, and WordPress has no smaller size of it to send."
+msgstr ""
+
+#: includes/ai/class-vision-client.php:686
+msgid "The image file could not be read."
+msgstr ""
+
+#: includes/ai/class-vision-client.php:690
+msgid "The image file type could not be told from the file, so it was not sent."
+msgstr ""
+
+#: includes/ai/class-vision-client.php:878
 msgid "The AI declined to describe this image."
 msgstr ""
 
-#: includes/ai/class-vision-client.php:795
+#: includes/ai/class-vision-client.php:893
 msgid "The AI ran out of output tokens before it described the image."
+msgstr ""
+
+#. translators: %s: the AI provider's own message.
+#: includes/ai/class-vision-client.php:996
+#, php-format
+msgid "Quota used up at the AI provider (429): %s"
+msgstr ""
+
+#. translators: %s: the AI provider's own message.
+#: includes/ai/class-vision-client.php:998
+#, php-format
+msgid "Rate limit reached at the AI provider (429): %s"
+msgstr ""
+
+#: includes/ai/class-vision-client.php:1000
+msgid "Too many requests."
 msgstr ""
 
 #: includes/api/class-content-type-matrix-endpoint.php:196
@@ -5179,276 +5220,280 @@ msgstr ""
 msgid "Failed to clear history"
 msgstr ""
 
-#: includes/api/class-manager.php:830
-#: includes/api/class-manager.php:898
-#: includes/api/class-manager.php:928
-#: includes/api/class-manager.php:992
-#: includes/api/class-manager.php:1418
+#: includes/api/class-manager.php:835
+#: includes/api/class-manager.php:903
+#: includes/api/class-manager.php:933
+#: includes/api/class-manager.php:997
+#: includes/api/class-manager.php:1445
 #: includes/api/class-seo-analyzer-endpoint.php:221
 msgid "You must be logged in to access this endpoint."
 msgstr ""
 
-#: includes/api/class-manager.php:838
+#: includes/api/class-manager.php:843
 #: includes/api/class-setup-wizard-endpoint.php:730
 msgid "You do not have permission to access this endpoint."
 msgstr ""
 
-#: includes/api/class-manager.php:880
+#: includes/api/class-manager.php:885
 msgid "Rate limit exceeded. Please wait a moment and try again."
 msgstr ""
 
-#: includes/api/class-manager.php:906
+#: includes/api/class-manager.php:911
 msgid "You do not have permission to manage settings."
 msgstr ""
 
-#: includes/api/class-manager.php:936
+#: includes/api/class-manager.php:941
 msgid "You do not have permission to manage ThinkRank settings."
 msgstr ""
 
-#: includes/api/class-manager.php:1000
+#: includes/api/class-manager.php:1005
 msgid "You do not have permission to access this ThinkRank feature."
 msgstr ""
 
-#: includes/api/class-manager.php:1223
-#: includes/api/class-manager.php:1239
+#: includes/api/class-manager.php:1229
+#: includes/api/class-manager.php:1245
 msgid "Only an administrator can configure a custom AI endpoint."
 msgstr ""
 
-#: includes/api/class-manager.php:1256
+#: includes/api/class-manager.php:1262
 msgid "Only an administrator can turn the MCP server on or off."
 msgstr ""
 
-#: includes/api/class-manager.php:1372
+#: includes/api/class-manager.php:1281
+msgid "Only an administrator can turn this tool on or off."
+msgstr ""
+
+#: includes/api/class-manager.php:1399
 msgid "Settings saved successfully"
 msgstr ""
 
-#: includes/api/class-manager.php:1430
+#: includes/api/class-manager.php:1457
 msgid "You cannot edit this item."
 msgstr ""
 
-#: includes/api/class-manager.php:1553
+#: includes/api/class-manager.php:1580
 msgid "SEO metadata generated successfully"
 msgstr ""
 
-#: includes/api/class-manager.php:1605
+#: includes/api/class-manager.php:1632
 msgid "SEO title improved successfully"
 msgstr ""
 
-#: includes/api/class-manager.php:1655
+#: includes/api/class-manager.php:1682
 msgid "Meta description generated successfully"
 msgstr ""
 
-#: includes/api/class-manager.php:1707
+#: includes/api/class-manager.php:1734
 msgid "Explanation generated successfully"
 msgstr ""
 
-#: includes/api/class-manager.php:1753
+#: includes/api/class-manager.php:1780
 msgid "Added an authoritative source link"
 msgstr ""
 
-#: includes/api/class-manager.php:1802
+#: includes/api/class-manager.php:1829
 msgid "Added a keyword-focused paragraph"
 msgstr ""
 
-#: includes/api/class-manager.php:1830
+#: includes/api/class-manager.php:1857
 #: includes/api/class-snippets-endpoint.php:531
 #: includes/api/class-snippets-endpoint.php:614
 msgid "Post not found."
 msgstr ""
 
-#: includes/api/class-manager.php:1870
+#: includes/api/class-manager.php:1897
 msgid "Schema was already enabled for this post type."
 msgstr ""
 
 #. translators: %s: schema type.
-#: includes/api/class-manager.php:1872
+#: includes/api/class-manager.php:1899
 #, php-format
 msgid "Enabled %s schema for this post type."
 msgstr ""
 
 #. translators: %s: the unrecognised provider value.
-#: includes/api/class-manager.php:1947
+#: includes/api/class-manager.php:1974
 #, php-format
 msgid "Unknown AI provider: %s"
 msgstr ""
 
-#: includes/api/class-manager.php:1991
+#: includes/api/class-manager.php:2018
 msgid "No API key provided or saved for the selected provider."
 msgstr ""
 
-#: includes/api/class-manager.php:2045
+#: includes/api/class-manager.php:2072
 msgid "Enter the model id your endpoint should use, for example llama3.1 or gpt-4o."
 msgstr ""
 
 #. translators: %s: transport error, e.g. "cURL error 7: Connection refused".
 #. translators: %s: transport error.
-#: includes/api/class-manager.php:2085
-#: includes/api/class-manager.php:2388
+#: includes/api/class-manager.php:2112
+#: includes/api/class-manager.php:2415
 #, php-format
 msgid "Could not reach the endpoint: %s"
 msgstr ""
 
 #. translators: 1: HTTP status code, 2: the URL the endpoint redirected to.
-#: includes/api/class-manager.php:2104
+#: includes/api/class-manager.php:2131
 #, php-format
 msgid "The endpoint redirected (%1$d) to %2$s. Redirects are refused so your API key cannot follow them. Enter the final URL instead, for example https:// in place of http://."
 msgstr ""
 
 #. translators: %d: HTTP status code.
-#: includes/api/class-manager.php:2110
+#: includes/api/class-manager.php:2137
 #, php-format
 msgid "The endpoint redirected (%d). Redirects are refused so your API key cannot follow them. Enter the final URL instead, for example https:// in place of http://."
 msgstr ""
 
-#: includes/api/class-manager.php:2122
+#: includes/api/class-manager.php:2149
 msgid "The endpoint sent more than ThinkRank will read for a connection test (128 KB). It is misconfigured or is not answering with a chat completion."
 msgstr ""
 
 #. translators: 1: HTTP status code, 2: error message from the server.
-#: includes/api/class-manager.php:2141
+#: includes/api/class-manager.php:2168
 #, php-format
 msgid "The endpoint answered %1$d: %2$s"
 msgstr ""
 
-#: includes/api/class-manager.php:2172
+#: includes/api/class-manager.php:2199
 msgid "The endpoint replied, but with no completion text. Check that the model id is one this server serves."
 msgstr ""
 
 #. translators: 1: model id, 2: latency in milliseconds.
-#: includes/api/class-manager.php:2186
+#: includes/api/class-manager.php:2213
 #, php-format
 msgid "Connected: \"%1$s\" answered in %2$d ms. It is a reasoning model: it thinks before replying, so generation will be slower and may need a higher timeout."
 msgstr ""
 
 #. translators: 1: model id, 2: latency in milliseconds, 3: the model's reply.
-#: includes/api/class-manager.php:2192
+#: includes/api/class-manager.php:2219
 #, php-format
 msgid "Connected: \"%1$s\" replied in %2$d ms: %3$s"
 msgstr ""
 
 #. translators: 1: model id, 2: HTTP status code, 3: error message from the server.
-#: includes/api/class-manager.php:2264
+#: includes/api/class-manager.php:2291
 #, php-format
 msgid "Connected to \"%1$s\", but the endpoint rejected JSON mode (%2$d: %3$s). Turn off \"Force valid JSON answers\": generation still works, but each request is sent twice."
 msgstr ""
 
-#: includes/api/class-manager.php:2326
+#: includes/api/class-manager.php:2353
 msgid "Only an administrator can test an AI endpoint other than the saved one. Ask an administrator to save this endpoint first."
 msgstr ""
 
 #. translators: %d: HTTP status code.
-#: includes/api/class-manager.php:2399
+#: includes/api/class-manager.php:2426
 #, php-format
 msgid "This endpoint does not list its models (HTTP %d). Type the model id by hand instead."
 msgstr ""
 
-#: includes/api/class-manager.php:2429
+#: includes/api/class-manager.php:2456
 msgid "The endpoint answered, but listed no models. Type the model id by hand instead."
 msgstr ""
 
-#: includes/api/class-manager.php:2469
+#: includes/api/class-manager.php:2496
 msgid "Failed to connect to OpenAI API: "
 msgstr ""
 
 #. translators: %s: the model id that was tested.
-#: includes/api/class-manager.php:2487
+#: includes/api/class-manager.php:2514
 #, php-format
 msgid "API key works, but the model \"%s\" is not available to this account."
 msgstr ""
 
 #. translators: %s: the model id that was tested.
-#: includes/api/class-manager.php:2497
+#: includes/api/class-manager.php:2524
 #, php-format
 msgid "OpenAI API connection successful. Model \"%s\" is available."
 msgstr ""
 
-#: includes/api/class-manager.php:2498
+#: includes/api/class-manager.php:2525
 msgid "OpenAI API connection successful!"
 msgstr ""
 
-#: includes/api/class-manager.php:2506
-#: includes/api/class-manager.php:2583
-#: includes/api/class-manager.php:2705
-#: includes/api/class-manager.php:2792
+#: includes/api/class-manager.php:2533
+#: includes/api/class-manager.php:2610
+#: includes/api/class-manager.php:2732
+#: includes/api/class-manager.php:2819
 msgid "Unknown API error"
 msgstr ""
 
-#: includes/api/class-manager.php:2510
+#: includes/api/class-manager.php:2537
 msgid "OpenAI API Error: "
 msgstr ""
 
-#: includes/api/class-manager.php:2530
+#: includes/api/class-manager.php:2557
 msgid "Invalid OpenRouter API key format. Should start with \"sk-or-\""
 msgstr ""
 
-#: includes/api/class-manager.php:2550
+#: includes/api/class-manager.php:2577
 msgid "Failed to connect to OpenRouter API: "
 msgstr ""
 
 #. translators: %s: the model id that was tested.
-#: includes/api/class-manager.php:2575
+#: includes/api/class-manager.php:2602
 #, php-format
 msgid "OpenRouter API connection successful. Model \"%s\" is available."
 msgstr ""
 
-#: includes/api/class-manager.php:2576
+#: includes/api/class-manager.php:2603
 msgid "OpenRouter API connection successful!"
 msgstr ""
 
-#: includes/api/class-manager.php:2587
+#: includes/api/class-manager.php:2614
 msgid "OpenRouter API Error: "
 msgstr ""
 
 #. translators: %s: the model id that was tested.
-#: includes/api/class-manager.php:2630
+#: includes/api/class-manager.php:2657
 #, php-format
 msgid "API key works, but \"%s\" is not a model OpenRouter offers."
 msgstr ""
 
-#: includes/api/class-manager.php:2646
+#: includes/api/class-manager.php:2673
 msgid "Invalid Claude API key format. Should start with \"sk-ant-\""
 msgstr ""
 
-#: includes/api/class-manager.php:2688
+#: includes/api/class-manager.php:2715
 msgid "Failed to connect to Claude API: "
 msgstr ""
 
 #. translators: %s: the model id that was tested.
-#: includes/api/class-manager.php:2701
+#: includes/api/class-manager.php:2728
 #, php-format
 msgid "Claude API connection successful. Model \"%s\" is available."
 msgstr ""
 
 #. translators: %s: the model id that was tested.
-#: includes/api/class-manager.php:2715
-#: includes/api/class-manager.php:2802
+#: includes/api/class-manager.php:2742
+#: includes/api/class-manager.php:2829
 #, php-format
 msgid "API key works, but the model \"%s\" was not found."
 msgstr ""
 
 #. translators: %1$d: HTTP status code, %2$s: error message from Claude API
-#: includes/api/class-manager.php:2723
+#: includes/api/class-manager.php:2750
 #, php-format
 msgid "Claude API error (%1$d): %2$s"
 msgstr ""
 
-#: includes/api/class-manager.php:2775
+#: includes/api/class-manager.php:2802
 msgid "Failed to connect to Gemini API: "
 msgstr ""
 
 #. translators: %s: the model id that was tested.
-#: includes/api/class-manager.php:2788
+#: includes/api/class-manager.php:2815
 #, php-format
 msgid "Gemini API connection successful. Model \"%s\" is available."
 msgstr ""
 
 #. translators: %1$d: HTTP status code, %2$s: error message from Gemini API
-#: includes/api/class-manager.php:2810
+#: includes/api/class-manager.php:2837
 #, php-format
 msgid "Gemini API error (%1$d): %2$s"
 msgstr ""
 
-#: includes/api/class-manager.php:2883
+#: includes/api/class-manager.php:2910
 msgid "Content analyzed successfully"
 msgstr ""
 
@@ -6598,7 +6643,7 @@ msgid "Page %d"
 msgstr ""
 
 #. translators: %s: search query.
-#: includes/frontend/class-seo-manager.php:5807
+#: includes/frontend/class-seo-manager.php:5872
 #, php-format
 msgid "Search results for \"%s\""
 msgstr ""
@@ -6640,7 +6685,7 @@ msgid "A renewal whose answer was lost was retried, and a new pair of tokens was
 msgstr ""
 
 #: includes/mcp/class-mcp-audit.php:929
-#: assets/admin.js:299
+#: assets/admin.js:302
 msgid "Connection token"
 msgstr ""
 
@@ -6847,18 +6892,18 @@ msgid "Access"
 msgstr ""
 
 #: includes/mcp/class-mcp-manager.php:2225
-#: assets/admin.js:293
+#: assets/admin.js:296
 msgid "No access"
 msgstr ""
 
 #: includes/mcp/class-mcp-manager.php:2226
-#: assets/admin.js:293
+#: assets/admin.js:296
 msgid "Read"
 msgstr ""
 
 #: includes/mcp/class-mcp-manager.php:2227
 #: assets/admin.js:102
-#: assets/admin.js:293
+#: assets/admin.js:296
 #: assets/setup-wizard.js:3
 msgid "Read & Write"
 msgstr ""
@@ -6936,7 +6981,7 @@ msgid "That connection was not started from this site’s ThinkRank Hub tab, or 
 msgstr ""
 
 #: includes/mcp/class-mcp-oauth.php:1143
-#: assets/admin.js:300
+#: assets/admin.js:303
 msgid "ThinkRank Hub’s access can only be narrowed here. To let the hub read or change more, disconnect it on the ThinkRank Hub card and connect it again with the access you want."
 msgstr ""
 
@@ -7722,7 +7767,7 @@ msgid "This image is being changed elsewhere. Read a fresh preview before trying
 msgstr ""
 
 #: includes/seo/class-image-alt-store.php:99
-#: includes/seo/class-image-seo-manager.php:971
+#: includes/seo/class-image-seo-manager.php:983
 msgid "The image is no longer available."
 msgstr ""
 
@@ -7775,127 +7820,127 @@ msgstr ""
 msgid "This restoration handle is invalid, expired or belongs to another image or user. No alt text was changed."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:333
+#: includes/seo/class-image-seo-manager.php:345
 msgid "Add Missing Alt Attributes"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:334
+#: includes/seo/class-image-seo-manager.php:346
 msgid "Automatically add ALT attributes to images if they are missing."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:339
+#: includes/seo/class-image-seo-manager.php:351
 #: assets/admin.js:257
-#: assets/admin.js:258
+#: assets/admin.js:259
 msgid "Alt attribute format"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:340
+#: includes/seo/class-image-seo-manager.php:352
 msgid "The format to use for automatically generated ALT attributes."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:345
+#: includes/seo/class-image-seo-manager.php:357
 msgid "Add Missing Title Attributes"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:346
+#: includes/seo/class-image-seo-manager.php:358
 msgid "Automatically add TITLE attributes to images if they are missing."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:351
-#: assets/admin.js:259
+#: includes/seo/class-image-seo-manager.php:363
+#: assets/admin.js:260
 msgid "Title attribute format"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:352
+#: includes/seo/class-image-seo-manager.php:364
 msgid "The format to use for automatically generated TITLE attributes."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:357
-#: assets/admin.js:261
+#: includes/seo/class-image-seo-manager.php:369
+#: assets/admin.js:262
 msgid "Alt text source"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:358
+#: includes/seo/class-image-seo-manager.php:370
 msgid "“Template” builds alt text from the filename and title. “AI” looks at the image itself and describes what is in it. This uses your AI provider key and costs one call per image."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:364
-#: assets/admin.js:259
+#: includes/seo/class-image-seo-manager.php:376
+#: assets/admin.js:260
 msgid "Save alt text to the Media Library"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:365
+#: includes/seo/class-image-seo-manager.php:377
 msgid "Persist generated alt text onto the attachment record so it works everywhere, not just in rendered content."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:370
-#: assets/admin.js:261
+#: includes/seo/class-image-seo-manager.php:382
+#: assets/admin.js:262
 msgid "Fill alt text on upload"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:371
+#: includes/seo/class-image-seo-manager.php:383
 msgid "When a new image is uploaded, automatically save generated alt text to the Media Library."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:376
-#: assets/admin.js:261
+#: includes/seo/class-image-seo-manager.php:388
+#: assets/admin.js:262
 msgid "Overwrite existing alt text"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:377
+#: includes/seo/class-image-seo-manager.php:389
 msgid "Replace alt text that is already set, instead of only filling images that are missing it."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:382
-#: assets/admin.js:261
+#: includes/seo/class-image-seo-manager.php:394
+#: assets/admin.js:262
 msgid "Also write a caption"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:383
+#: includes/seo/class-image-seo-manager.php:395
 msgid "With the AI alt text source, also write the image caption from the same AI request. Captions already set are kept unless Overwrite is on."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:388
-#: assets/admin.js:261
+#: includes/seo/class-image-seo-manager.php:400
+#: assets/admin.js:262
 msgid "Also write a description"
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:389
+#: includes/seo/class-image-seo-manager.php:401
 msgid "With the AI alt text source, also write the image description from the same AI request. Descriptions already set are kept unless Overwrite is on."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:986
+#: includes/seo/class-image-seo-manager.php:998
 msgid "The AI provider returned filler, such as a number or \"image\", instead of a description. No alt text was saved. A provider request may have been charged; check your budget before trying again."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:993
+#: includes/seo/class-image-seo-manager.php:1005
 msgid "The AI provider could not produce a draft. No alt text was saved. A provider request may have been charged; check your budget before trying again."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:1074
-#: includes/seo/class-image-seo-manager.php:1243
+#: includes/seo/class-image-seo-manager.php:1107
+#: includes/seo/class-image-seo-manager.php:1290
 msgid "The AI provider returned no description for this image."
 msgstr ""
 
-#: includes/seo/class-image-seo-manager.php:1374
-#: includes/seo/class-image-seo-manager.php:1724
+#: includes/seo/class-image-seo-manager.php:1434
+#: includes/seo/class-image-seo-manager.php:1983
 msgid "AI alt text is on, but the selected AI provider cannot describe images or has no API key."
 msgstr ""
 
 #. translators: %d: number of pages whose cached copy was cleared.
-#: includes/seo/class-image-seo-manager.php:1520
+#: includes/seo/class-image-seo-manager.php:1779
 #, php-format
 msgid "Only %d page showing the updated images was cleared from the cache, and the images appear on more pages than ThinkRank clears at once. Clear your page cache to show the new alt text everywhere."
 msgid_plural "Only %d pages showing the updated images were cleared from the cache, and the images appear on more pages than ThinkRank clears at once. Clear your page cache to show the new alt text everywhere."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/seo/class-image-seo-manager.php:1607
+#: includes/seo/class-image-seo-manager.php:1866
 msgid "AI alt text needs an AI provider that can read images (OpenAI, Anthropic or Gemini, or an OpenAI-compatible model marked as able to describe images) with its API key set under Settings > AI Provider."
 msgstr ""
 
 #. translators: %s: the text the AI provider returned.
-#: includes/seo/class-image-seo-manager.php:1696
+#: includes/seo/class-image-seo-manager.php:1955
 #, php-format
 msgid "The AI provider returned \"%s\", which does not describe the image."
 msgstr ""
@@ -8108,7 +8153,7 @@ msgid "Google could not return performance data for this site right now. Try aga
 msgstr ""
 
 #. translators: %d: number of products.
-#: includes/seo/class-permalinks.php:324
+#: includes/seo/class-permalinks.php:347
 #, php-format
 msgid "Your store has more than %d products, so not every product page was cleared from your page cache. Clear the cache so the old product addresses redirect straight away."
 msgstr ""
@@ -8724,7 +8769,7 @@ msgstr ""
 
 #: includes/seo/class-seo-analyzer.php:1384
 #: assets/admin.js:207
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "meta description"
 msgstr ""
 
@@ -9259,13 +9304,13 @@ msgstr ""
 
 #: includes/seo/class-social-meta-manager.php:819
 #: assets/admin.js:192
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Instagram"
 msgstr ""
 
 #: includes/seo/class-social-meta-manager.php:821
 #: assets/admin.js:192
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "TikTok"
 msgstr ""
 
@@ -10254,7 +10299,7 @@ msgstr ""
 
 #: includes/seo/regression/class-regression-guard.php:138
 #: assets/admin.js:106
-#: assets/admin.js:280
+#: assets/admin.js:283
 msgid "Homepage"
 msgstr ""
 
@@ -10883,17 +10928,17 @@ msgid "See details"
 msgstr ""
 
 #: assets/admin.js:16
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Last 7 days"
 msgstr ""
 
 #: assets/admin.js:16
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Last 30 days"
 msgstr ""
 
 #: assets/admin.js:16
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Last 90 days"
 msgstr ""
 
@@ -10944,7 +10989,7 @@ msgid "Price range and business hours"
 msgstr ""
 
 #: assets/admin.js:16
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Manage"
 msgstr ""
 
@@ -11180,7 +11225,7 @@ msgstr ""
 #: assets/admin.js:254
 #: assets/admin.js:256
 #: assets/admin.js:257
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Failed to save settings."
 msgstr ""
 
@@ -11383,7 +11428,7 @@ msgstr ""
 #: assets/admin.js:79
 #: assets/admin.js:102
 #: assets/admin.js:244
-#: assets/admin.js:289
+#: assets/admin.js:292
 #: assets/setup-wizard.js:4
 msgid "Copy"
 msgstr ""
@@ -12178,7 +12223,7 @@ msgstr ""
 
 #: assets/admin.js:29
 #: assets/admin.js:240
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Upgrade Now"
 msgstr ""
 
@@ -12508,8 +12553,8 @@ msgstr ""
 #: assets/admin.js:204
 #: assets/admin.js:254
 #: assets/admin.js:256
-#: assets/admin.js:269
-#: assets/admin.js:327
+#: assets/admin.js:272
+#: assets/admin.js:330
 msgid "Save Settings"
 msgstr ""
 
@@ -12567,7 +12612,7 @@ msgstr ""
 
 #: assets/admin.js:46
 #: assets/admin.js:55
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Live"
 msgstr ""
 
@@ -13490,7 +13535,7 @@ msgstr ""
 
 #: assets/admin.js:57
 #: assets/admin.js:217
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Never"
 msgstr ""
 
@@ -13505,27 +13550,27 @@ msgstr ""
 #: assets/admin.js:57
 #: assets/admin.js:76
 #: assets/admin.js:197
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Post Meta"
 msgstr ""
 
 #: assets/admin.js:57
 #: assets/admin.js:76
 #: assets/admin.js:197
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Term Meta"
 msgstr ""
 
 #: assets/admin.js:57
 #: assets/admin.js:197
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "User Meta"
 msgstr ""
 
 #: assets/admin.js:57
 #: assets/admin.js:76
 #: assets/admin.js:197
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "FAQ & HowTo Blocks"
 msgstr ""
 
@@ -13535,7 +13580,7 @@ msgid "Complete"
 msgstr ""
 
 #: assets/admin.js:57
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Migrated"
 msgstr ""
 
@@ -13544,7 +13589,7 @@ msgid "Partial"
 msgstr ""
 
 #: assets/admin.js:57
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Exporting…"
 msgstr ""
 
@@ -13577,7 +13622,7 @@ msgid "Open Support Ticket"
 msgstr ""
 
 #: assets/admin.js:57
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Book a Free Call"
 msgstr ""
 
@@ -13742,7 +13787,7 @@ msgstr ""
 #: assets/admin.js:60
 #: assets/admin.js:79
 #: assets/admin.js:91
-#: assets/admin.js:287
+#: assets/admin.js:290
 #: assets/beaver.js:14
 #: assets/bricks.js:14
 #: assets/divi.js:14
@@ -14580,7 +14625,7 @@ msgstr ""
 #: assets/admin.js:151
 #: assets/admin.js:172
 #: assets/admin.js:175
-#: assets/admin.js:321
+#: assets/admin.js:324
 #: assets/bricks.js:1
 msgid "Retry"
 msgstr ""
@@ -14621,7 +14666,7 @@ msgstr ""
 #: assets/admin.js:106
 #: assets/admin.js:161
 #: assets/admin.js:244
-#: assets/admin.js:327
+#: assets/admin.js:330
 #: assets/beaver.js:22
 #: assets/bricks.js:22
 #: assets/divi.js:22
@@ -14634,7 +14679,7 @@ msgstr ""
 #: assets/admin.js:79
 #: assets/admin.js:106
 #: assets/admin.js:244
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Refresh Data"
 msgstr ""
 
@@ -14940,7 +14985,7 @@ msgid "Print / PDF"
 msgstr ""
 
 #: assets/admin.js:79
-#: assets/admin.js:289
+#: assets/admin.js:292
 #: assets/beaver.js:6
 #: assets/bricks.js:6
 #: assets/divi.js:6
@@ -14982,7 +15027,7 @@ msgstr ""
 
 #: assets/admin.js:80
 #: assets/admin.js:245
-#: assets/admin.js:299
+#: assets/admin.js:302
 #: assets/beaver.js:6
 #: assets/beaver.js:22
 #: assets/bricks.js:6
@@ -15179,7 +15224,7 @@ msgid "Carries your AI Usage Policy at the top"
 msgstr ""
 
 #: assets/admin.js:83
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "Please select a sub-section from the navigation."
 msgstr ""
 
@@ -15454,7 +15499,7 @@ msgid "Organization or company name (optional)"
 msgstr ""
 
 #: assets/admin.js:83
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Social Media Profiles"
 msgstr ""
 
@@ -15973,7 +16018,7 @@ msgstr ""
 
 #: assets/admin.js:87
 #: assets/admin.js:192
-#: assets/admin.js:326
+#: assets/admin.js:329
 #: assets/beaver.js:6
 #: assets/bricks.js:6
 #: assets/divi.js:6
@@ -15994,7 +16039,7 @@ msgid "Twitter"
 msgstr ""
 
 #: assets/admin.js:87
-#: assets/admin.js:326
+#: assets/admin.js:329
 #: assets/beaver.js:6
 #: assets/bricks.js:6
 #: assets/divi.js:6
@@ -16550,7 +16595,7 @@ msgid "Not Found"
 msgstr ""
 
 #: assets/admin.js:91
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Error"
 msgstr ""
 
@@ -16710,7 +16755,7 @@ msgstr ""
 
 #. translators: %d: number of days.
 #: assets/admin.js:92
-#: assets/admin.js:272
+#: assets/admin.js:275
 #, js-format
 msgid "%d day ago"
 msgid_plural "%d days ago"
@@ -17217,8 +17262,8 @@ msgstr ""
 #: assets/admin.js:102
 #: assets/admin.js:139
 #: assets/admin.js:164
-#: assets/admin.js:284
-#: assets/admin.js:313
+#: assets/admin.js:287
+#: assets/admin.js:316
 #: assets/beaver.js:14
 #: assets/beaver.js:22
 #: assets/beaver.js:30
@@ -17580,7 +17625,7 @@ msgid "This feature needs an activated license"
 msgstr ""
 
 #: assets/admin.js:103
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Not activated"
 msgstr ""
 
@@ -17589,7 +17634,7 @@ msgid "ThinkRank Pro is installed on this site, but its license has not been act
 msgstr ""
 
 #: assets/admin.js:103
-#: assets/admin.js:290
+#: assets/admin.js:293
 #: assets/dashboard-widget.js:1
 msgid "Activate license"
 msgstr ""
@@ -17719,8 +17764,8 @@ msgstr ""
 #: assets/admin.js:103
 #: assets/admin.js:205
 #: assets/admin.js:237
-#: assets/admin.js:257
-#: assets/admin.js:285
+#: assets/admin.js:258
+#: assets/admin.js:288
 #: assets/beaver.js:18
 #: assets/bricks.js:18
 #: assets/divi.js:18
@@ -17734,8 +17779,8 @@ msgstr ""
 #: assets/admin.js:103
 #: assets/admin.js:205
 #: assets/admin.js:237
-#: assets/admin.js:257
-#: assets/admin.js:285
+#: assets/admin.js:258
+#: assets/admin.js:288
 #: assets/beaver.js:18
 #: assets/bricks.js:18
 #: assets/divi.js:18
@@ -17760,7 +17805,7 @@ msgstr ""
 #: assets/admin.js:204
 #: assets/admin.js:237
 #: assets/admin.js:257
-#: assets/admin.js:285
+#: assets/admin.js:288
 #: assets/beaver.js:6
 #: assets/bricks.js:6
 #: assets/divi.js:6
@@ -17775,7 +17820,7 @@ msgstr ""
 #: assets/admin.js:204
 #: assets/admin.js:237
 #: assets/admin.js:257
-#: assets/admin.js:285
+#: assets/admin.js:288
 #: assets/beaver.js:6
 #: assets/bricks.js:6
 #: assets/divi.js:6
@@ -17818,7 +17863,7 @@ msgstr ""
 
 #: assets/admin.js:103
 #: assets/admin.js:204
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "+ Site Description"
 msgstr ""
 
@@ -17853,7 +17898,7 @@ msgid "Configure default SEO settings for all"
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Title Format"
 msgstr ""
 
@@ -17862,7 +17907,7 @@ msgid "Default title template for this post type."
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Description Format"
 msgstr ""
 
@@ -18220,7 +18265,7 @@ msgid "Site Audit"
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:282
+#: assets/admin.js:285
 msgid "Regression Guard"
 msgstr ""
 
@@ -18251,22 +18296,22 @@ msgid "Title Experiments"
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Rank Tracker"
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Traffic Recovery"
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Index Status"
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Question Coverage"
 msgstr ""
 
@@ -18303,7 +18348,7 @@ msgid "Bulk Snippets"
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:313
+#: assets/admin.js:316
 msgid "Thin Content"
 msgstr ""
 
@@ -18313,7 +18358,7 @@ msgid "Content Type Matrix"
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "Image SEO Settings"
 msgstr ""
 
@@ -18407,7 +18452,7 @@ msgid "History"
 msgstr ""
 
 #: assets/admin.js:106
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Role Manager"
 msgstr ""
 
@@ -19146,7 +19191,7 @@ msgstr[1] ""
 
 #: assets/admin.js:125
 #: assets/admin.js:214
-#: assets/admin.js:280
+#: assets/admin.js:283
 #: assets/beaver.js:37
 #: assets/bricks.js:37
 #: assets/divi.js:37
@@ -20052,7 +20097,7 @@ msgid "Owner"
 msgstr ""
 
 #: assets/admin.js:160
-#: assets/admin.js:293
+#: assets/admin.js:296
 msgid "Full access"
 msgstr ""
 
@@ -20269,12 +20314,12 @@ msgid "Showing the %d largest. Fixing these usually clears the rest, because the
 msgstr ""
 
 #: assets/admin.js:168
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Rescan"
 msgstr ""
 
 #: assets/admin.js:168
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Checked when you open this screen."
 msgstr ""
 
@@ -20303,7 +20348,7 @@ msgstr ""
 #. translators: %d: post or term ID.
 #. translators: %d: post, term or user id.
 #: assets/admin.js:170
-#: assets/admin.js:325
+#: assets/admin.js:328
 #, js-format
 msgid "#%d"
 msgstr ""
@@ -21143,7 +21188,7 @@ msgid "e.g., UCabcDEF1234567890ghIJklMN"
 msgstr ""
 
 #: assets/admin.js:192
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "YouTube"
 msgstr ""
 
@@ -21427,7 +21472,7 @@ msgid "Your permissions"
 msgstr ""
 
 #: assets/admin.js:200
-#: assets/admin.js:293
+#: assets/admin.js:296
 msgid "Limited"
 msgstr ""
 
@@ -21761,7 +21806,7 @@ msgstr[1] ""
 #. translators: %d: number of critical duplicates.
 #. translators: %d: number of critical changes.
 #: assets/admin.js:213
-#: assets/admin.js:273
+#: assets/admin.js:276
 #, js-format
 msgid "%d critical"
 msgid_plural "%d critical"
@@ -21824,7 +21869,7 @@ msgid "%1$d of %2$d switches on"
 msgstr ""
 
 #: assets/admin.js:217
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Last check"
 msgstr ""
 
@@ -21861,7 +21906,7 @@ msgid "Duplicate tags could not be checked."
 msgstr ""
 
 #: assets/admin.js:220
-#: assets/admin.js:282
+#: assets/admin.js:285
 msgid "Pages checked"
 msgstr ""
 
@@ -21966,7 +22011,7 @@ msgid "Please enter at least one valid URL."
 msgstr ""
 
 #: assets/admin.js:228
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Loading…"
 msgstr ""
 
@@ -22974,8 +23019,8 @@ msgid "Enable"
 msgstr ""
 
 #: assets/admin.js:246
-#: assets/admin.js:257
 #: assets/admin.js:258
+#: assets/admin.js:259
 msgid "This feature is disabled. Enable it to access configuration options."
 msgstr ""
 
@@ -23159,7 +23204,7 @@ msgid "AI Provider"
 msgstr ""
 
 #: assets/admin.js:249
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Editor"
 msgstr ""
 
@@ -23337,7 +23382,7 @@ msgid "The OpenAI-compatible base URL, ending in /v1. Plain http:// is accepted 
 msgstr ""
 
 #: assets/admin.js:250
-#: assets/admin.js:330
+#: assets/admin.js:333
 #: assets/beaver.js:40
 #: assets/bricks.js:40
 #: assets/divi.js:40
@@ -23715,6 +23760,10 @@ msgid "Enable Import / Export"
 msgstr ""
 
 #: assets/admin.js:257
+msgid "Only an administrator can change this."
+msgstr ""
+
+#: assets/admin.js:257
 msgid "What an export includes"
 msgstr ""
 
@@ -23783,7 +23832,7 @@ msgid "Open Migration"
 msgstr ""
 
 #: assets/admin.js:257
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "Before you re-import"
 msgstr ""
 
@@ -23831,181 +23880,199 @@ msgstr ""
 msgid "Your AI provider describes each image: one paid request per image, 10 images per batch. An image it cannot describe gets the alt attribute format instead."
 msgstr ""
 
-#: assets/admin.js:257
+#. translators: %s: AI model id, such as gemini-3.1-flash-lite
+#: assets/admin.js:258
+#, js-format
+msgid "Images are sent to %s."
+msgstr ""
+
+#: assets/admin.js:258
 msgid "Alt text is built from the alt attribute format above. Choose AI description to have your AI provider describe each image instead, one paid request per image."
 msgstr ""
 
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "EXAMPLE"
 msgstr ""
 
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "NO CAPTION"
 msgstr ""
 
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "Format used for the new alt attribute values."
 msgstr ""
 
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "Format used for the new title attribute values."
 msgstr ""
 
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "Alt Attribute Settings"
 msgstr ""
 
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "Automatically generate missing alt attributes for images."
 msgstr ""
 
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "Image alt text is on."
 msgstr ""
 
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "Image alt text is off."
 msgstr ""
 
-#: assets/admin.js:257
+#: assets/admin.js:258
 msgid "Enable alt attributes"
 msgstr ""
 
 #. translators: %filename% is a literal token variable and must not be translated
-#: assets/admin.js:258
 #: assets/admin.js:259
+#: assets/admin.js:260
 #, js-format
 msgid "Empty formats detected: Enable variables like %filename% to generate attributes automatically."
 msgstr ""
 
-#: assets/admin.js:258
+#: assets/admin.js:259
 msgid "Title Attribute Settings"
 msgstr ""
 
-#: assets/admin.js:258
+#: assets/admin.js:259
 msgid "Automatically generate missing title attributes for images."
 msgstr ""
 
-#: assets/admin.js:258
+#: assets/admin.js:259
 msgid "Image title text is on."
 msgstr ""
 
-#: assets/admin.js:258
+#: assets/admin.js:259
 msgid "Image title text is off."
 msgstr ""
 
-#: assets/admin.js:258
+#: assets/admin.js:259
 msgid "Enable title attributes"
 msgstr ""
 
-#: assets/admin.js:259
+#: assets/admin.js:260
 msgid "Media Library alt text"
 msgstr ""
 
-#: assets/admin.js:259
+#: assets/admin.js:260
 msgid "Save generated alt text onto the image record itself, so it works everywhere not just in rendered content."
 msgstr ""
 
-#: assets/admin.js:259
+#: assets/admin.js:260
 msgid "Media Library alt text is on."
 msgstr ""
 
-#: assets/admin.js:259
+#: assets/admin.js:260
 msgid "Media Library alt text is off."
 msgstr ""
 
-#: assets/admin.js:259
+#: assets/admin.js:260
 msgid "This feature is disabled. Enable it to fill and manage Media Library alt text."
 msgstr ""
 
-#: assets/admin.js:259
+#: assets/admin.js:260
 msgid "No images found in your Media Library."
 msgstr ""
 
 #. translators: 1: images missing descriptive alt text, 2: total images
-#: assets/admin.js:260
+#: assets/admin.js:261
 #, js-format
 msgid "%1$d of %2$d images in your Media Library have missing or non-descriptive alt text."
 msgstr ""
 
 #. translators: %d: total images
-#: assets/admin.js:261
+#: assets/admin.js:262
 #, js-format
 msgid "All %d images in your Media Library have descriptive alt text."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Where Media Library alt text comes from when it is filled."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Alt text will be written by AI."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Alt text will be built from your alt attribute format."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "AI captions and descriptions"
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Written from the same AI request as the alt text, so they add no extra requests. Captions and descriptions already set are kept unless Overwrite is on."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Available when Alt text source is AI description."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Themes and galleries show the caption under the image, so it is public."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "The description is shown on the image attachment page."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Automatically save alt text when a new image is uploaded."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Replace alt text that is already set, instead of only filling images missing it."
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Fill missing alt text now"
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Overwrite is on. This will replace the alt text, and the captions and descriptions you chose, on every image in your Media Library, including any you wrote by hand. This cannot be undone. Continue?"
 msgstr ""
 
-#: assets/admin.js:261
+#: assets/admin.js:262
 msgid "Overwrite is on. This will replace the alt text on every image in your Media Library, including any you wrote by hand, using the Alt attribute format above. This cannot be undone. Continue?"
 msgstr ""
 
+#. translators: %d: seconds left to wait
+#: assets/admin.js:263
+#, js-format
+msgid "The AI provider asked us to slow down. Waiting %d s, then continuing…"
+msgstr ""
+
+#. translators: 1: number of images updated, 2: the AI provider's message
+#: assets/admin.js:264
+#, js-format
+msgid "Stopped: your AI provider's limit was reached, so the remaining images were left as they were. Alt text was saved for %1$d image(s). %2$s Run the fill again after the limit resets, and it continues from the images that are still missing alt text."
+msgstr ""
+
 #. translators: %d: number of images updated before stopping
-#: assets/admin.js:262
+#: assets/admin.js:265
 #, js-format
 msgid "Stopped before finishing. Some images may not have been processed. Alt text was saved for %d image(s)."
 msgstr ""
 
 #. translators: %d: number of images left without alt text
-#: assets/admin.js:263
+#: assets/admin.js:266
 #, js-format
 msgid "%d image(s) were left unchanged because your format would only give them filler: a number, a word like \"image\", or a default name such as \"IMG_1234\" or \"Screenshot\". Review their alt text by hand, or set Alt text source to AI."
 msgstr ""
 
 #. translators: 1: "%d caption(s)" phrase, 2: "%d description(s)" phrase
-#: assets/admin.js:264
+#: assets/admin.js:267
 #, js-format
 msgid "AI also wrote %1$s and %2$s."
 msgstr ""
 
 #. translators: %d: number of captions written
-#: assets/admin.js:265
+#: assets/admin.js:268
 #, js-format
 msgid "%d caption"
 msgid_plural "%d captions"
@@ -24013,7 +24080,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of descriptions written
-#: assets/admin.js:266
+#: assets/admin.js:269
 #, js-format
 msgid "%d description"
 msgid_plural "%d descriptions"
@@ -24021,65 +24088,65 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number of images updated, 2: number of images the AI failed on, 3: the AI provider's error message
-#: assets/admin.js:267
+#: assets/admin.js:270
 #, js-format
 msgid "Done. Alt text saved for %1$d image(s), but the AI could not describe %2$d image(s): %3$s Those images kept their alt text, or fell back to the Alt attribute format when they had none."
 msgstr ""
 
 #. translators: %d: number of images updated
-#: assets/admin.js:268
+#: assets/admin.js:271
 #, js-format
 msgid "Done. Alt text saved for %d image(s) in the Media Library."
 msgstr ""
 
 #. translators: %d: number of images updated before the error
-#: assets/admin.js:269
+#: assets/admin.js:272
 #, js-format
 msgid "Alt text was saved for %d image(s) before it stopped."
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "An error occurred while filling alt text."
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "Filling…"
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "Fill missing alt text"
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "Save your settings before filling: the fill uses the saved Alt attribute format."
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "There are no images to fill."
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "Every image already has alt text. Turn on “Overwrite existing alt text” to replace them."
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "Uses the saved Alt attribute format above."
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "Are you sure you want to reset all options? This will restore default formats for Alt and Title attributes and save them immediately."
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "Reset Options"
 msgstr ""
 
-#: assets/admin.js:269
+#: assets/admin.js:272
 msgid "Just now"
 msgstr ""
 
 #. translators: %d: number of minutes.
-#: assets/admin.js:270
+#: assets/admin.js:273
 #, js-format
 msgid "%d minute ago"
 msgid_plural "%d minutes ago"
@@ -24087,21 +24154,21 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of hours.
-#: assets/admin.js:271
+#: assets/admin.js:274
 #, js-format
 msgid "%d hour ago"
 msgid_plural "%d hours ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:272
-#: assets/admin.js:282
+#: assets/admin.js:275
+#: assets/admin.js:285
 msgid "No changes"
 msgstr ""
 
 #. translators: %d: number of warnings.
-#: assets/admin.js:274
-#: assets/admin.js:282
+#: assets/admin.js:277
+#: assets/admin.js:285
 #, js-format
 msgid "%d warning"
 msgid_plural "%d warnings"
@@ -24109,29 +24176,29 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of informational changes.
-#: assets/admin.js:275
+#: assets/admin.js:278
 #, js-format
 msgid "%d info"
 msgid_plural "%d info"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:275
+#: assets/admin.js:278
 msgid "Expected"
 msgstr ""
 
-#: assets/admin.js:275
+#: assets/admin.js:278
 msgid "First check"
 msgstr ""
 
 #. translators: %s: page name.
-#: assets/admin.js:276
+#: assets/admin.js:279
 #, js-format
 msgid "%s checked. Check it again after an update to see what changed."
 msgstr ""
 
 #. translators: 1: page name, 2: number of critical changes.
-#: assets/admin.js:277
+#: assets/admin.js:280
 #, js-format
 msgid "%1$s: %2$d critical change since the last check."
 msgid_plural "%1$s: %2$d critical changes since the last check."
@@ -24139,7 +24206,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: page name, 2: number of changes.
-#: assets/admin.js:278
+#: assets/admin.js:281
 #, js-format
 msgid "%1$s: %2$d change since the last check."
 msgid_plural "%1$s: %2$d changes since the last check."
@@ -24147,34 +24214,34 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: page name.
-#: assets/admin.js:279
+#: assets/admin.js:282
 #, js-format
 msgid "%s: nothing changed since the last check."
 msgstr ""
 
 #. translators: %s: page name.
-#: assets/admin.js:280
+#: assets/admin.js:283
 #, js-format
 msgid "%s could not be checked."
 msgstr ""
 
-#: assets/admin.js:280
+#: assets/admin.js:283
 msgid "The last check could not be loaded."
 msgstr ""
 
-#: assets/admin.js:280
+#: assets/admin.js:283
 msgid "Hide changes"
 msgstr ""
 
-#: assets/admin.js:280
+#: assets/admin.js:283
 msgid "Show changes"
 msgstr ""
 
-#: assets/admin.js:280
+#: assets/admin.js:283
 msgid "Not checked yet"
 msgstr ""
 
-#: assets/admin.js:280
+#: assets/admin.js:283
 #: assets/beaver.js:6
 #: assets/bricks.js:6
 #: assets/divi.js:6
@@ -24185,903 +24252,903 @@ msgid "Check now"
 msgstr ""
 
 #. translators: %d: number of critical changes.
-#: assets/admin.js:281
+#: assets/admin.js:284
 #, js-format
 msgid "%d critical change"
 msgid_plural "%d critical changes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:282
+#: assets/admin.js:285
 msgid "Baseline saved"
 msgstr ""
 
-#: assets/admin.js:282
+#: assets/admin.js:285
 msgid "Plugin, theme and WordPress updates can quietly change what your pages serve to Google: a noindex, a canonical pointing elsewhere, structured data that disappears. ThinkRank compares each check with the one before it and shows exactly what changed."
 msgstr ""
 
-#: assets/admin.js:282
+#: assets/admin.js:285
 msgid "Homepage and pages checked from the editor"
 msgstr ""
 
-#: assets/admin.js:282
+#: assets/admin.js:285
 msgid "Critical changes"
 msgstr ""
 
 #. translators: %d: number of warnings.
-#: assets/admin.js:283
+#: assets/admin.js:286
 #, js-format
 msgid "and %d warning"
 msgid_plural "and %d warnings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "In each page’s last check"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Checked pages"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Check a page before and after an update to see what changed. To add a post, page or product, open it in the editor: ThinkRank panel → Advanced → What this page serves."
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "The checked pages could not be loaded."
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Automatic checks after every update"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "A manual check only helps if you remember to run it. Pro checks your key pages every night and right after any plugin, theme or WordPress update, and tells you when something changed that nobody asked for."
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Checks after every update and theme switch, plus nightly"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Covers Focus Pages, the homepage and one page of every content type"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Email or Slack alert only for unexpected critical changes"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "History of every check, grouped by the update that caused the change"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Audit history"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Re-running the audit replaces the old result, so a score on its own never tells you whether the site improved. Pro keeps every run and shows what changed between any two of them."
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "A score trend across your recent audits"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Compare two runs side by side, check by check"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "See exactly which checks improved and which regressed"
 msgstr ""
 
-#: assets/admin.js:283
+#: assets/admin.js:286
 msgid "Failed to detect SEO plugins"
 msgstr ""
 
 #. translators: %d: number of source SEO plugins found.
-#: assets/admin.js:284
+#: assets/admin.js:287
 #, js-format
 msgid "Found %d SEO plugin with importable data."
 msgid_plural "Found %d SEO plugins with importable data."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:284
+#: assets/admin.js:287
 msgid "No SEO plugin data detected."
 msgstr ""
 
-#: assets/admin.js:284
+#: assets/admin.js:287
 msgid "Re-scan failed. Please try again."
 msgstr ""
 
-#: assets/admin.js:284
+#: assets/admin.js:287
 msgid "Scanning for SEO plugin data…"
 msgstr ""
 
-#: assets/admin.js:284
+#: assets/admin.js:287
 msgid "Reading your ThinkRank data…"
 msgstr ""
 
-#: assets/admin.js:284
+#: assets/admin.js:287
 msgid "Couldn’t scan for SEO data"
 msgstr ""
 
 #. translators: %d: number of source SEO plugins with importable data.
-#: assets/admin.js:285
+#: assets/admin.js:288
 #, js-format
 msgid "%d SEO plugin with data you can import."
 msgid_plural "%d SEO plugins with data you can import."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "No SEO plugin data detected yet."
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "Re-scan"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "Re-running a migration only fills ThinkRank settings and metadata that are still empty or at their defaults. Values you have already customized are preserved. We recommend creating a database backup first."
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "No SEO data to migrate"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "ThinkRank reads SEO data straight from your database. Activate one of the supported plugins below, then re-scan you can migrate at any time."
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "Re-scan for SEO plugins"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 #: assets/term-seo.js:1
 msgid "+ Term"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "+ Taxonomy"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "+ Parent term"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "+ Term description"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "+ Post count"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "Loading taxonomies…"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "Your taxonomy templates could not be read, so this screen has nothing to edit yet. Nothing has changed. Retry to load them."
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "No public taxonomies"
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "This site has no public taxonomy with archive pages to set templates for."
 msgstr ""
 
-#: assets/admin.js:285
+#: assets/admin.js:288
 msgid "Default title and meta description for every term that has no SEO title or description of its own."
 msgstr ""
 
 #. translators: %s: taxonomy name, e.g. Categories.
-#: assets/admin.js:286
+#: assets/admin.js:289
 #, js-format
 msgid "%s templates saved."
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Could not save these templates. Try again."
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Empty: terms use the Category format under Site Identity."
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Empty: terms use the Tag format under Site Identity."
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Empty: terms use the Archive Title format under Site Identity."
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Empty: terms use their own WordPress description."
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Monday"
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Tuesday"
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Wednesday"
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Thursday"
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Friday"
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Saturday"
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Sunday"
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "Closed"
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "From"
 msgstr ""
 
-#: assets/admin.js:286
+#: assets/admin.js:289
 msgid "To"
 msgstr ""
 
 #. translators: 1: day of the week, 2: opening time, 3: closing time.
-#: assets/admin.js:287
+#: assets/admin.js:290
 #, js-format
 msgid "Remove %1$s %2$s–%3$s"
 msgstr ""
 
 #. translators: %s: day of the week.
-#: assets/admin.js:288
+#: assets/admin.js:291
 #, js-format
 msgid "These hours overlap on %s."
 msgstr ""
 
 #. translators: %s: day of the week.
-#: assets/admin.js:289
+#: assets/admin.js:292
 #, js-format
 msgid "Add hours on %s"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "+ Add hours"
 msgstr ""
 
-#: assets/admin.js:289
-#: assets/admin.js:290
+#: assets/admin.js:292
+#: assets/admin.js:293
 msgid "OAuth"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Signs in with a one-time approval. No token to paste."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 #: assets/setup-wizard.js:4
 msgid "Connector URL"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 #: assets/setup-wizard.js:4
 msgid "Copy connector URL"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "How to add a connector"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Couldn’t load the MCP connection status."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Couldn’t copy to the clipboard. Please select the text and copy it manually."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Claude (web, mobile & desktop)"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "In Claude, open Settings → Connectors → Add Connector → Add custom connector."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 #: assets/setup-wizard.js:4
 msgid "Paste the connector URL above and give it a name (e.g. ThinkRank)."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 #: assets/setup-wizard.js:4
 msgid "Click Add, then approve access when Claude asks you to sign in."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "In ChatGPT, open Settings → Plugins → Add New."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Enter a name (e.g. ThinkRank)."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Paste the Connection URL above."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 #: assets/setup-wizard.js:4
 msgid "Save, then approve access when ChatGPT asks you to sign in."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "In Gemini on the web, open Customize → Connectors and add a custom app."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Approve access when Gemini asks you to sign in."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Custom apps are available on personal Google accounts only. A work or school account has no option to add one, so use Gemini CLI under Editors & CLI instead."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "In Grok, open Connectors (grok.com/connectors) → New Connector → Custom."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Paste the connector URL above."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Approve access when Grok asks you to sign in."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "In Le Chat, open Intelligence → Connectors → Add Connector → Custom MCP Connector."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Name it ThinkRank and paste the connector URL above."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Click Connect, then approve access when Le Chat asks you to sign in."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Other MCP client"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "In your client, add a remote MCP server over HTTP with the connector URL above."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "If it asks how to sign in, choose OAuth. It opens this site for you to approve access."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Approve access, and the client connects. A client that only takes a fixed header can use the connection token under Editors & CLI."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Add the entry above to opencode.json in your project, or to ~/.config/opencode/opencode.json, keeping your other servers."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Start opencode. It asks you to sign in, or run opencode mcp auth thinkrank."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Approve access when this site asks."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "CLI"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Command"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Copy the command above."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Run it in your terminal from your project directory."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Copy the command above and run it in your terminal."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Approve access when this site opens. If it does not, run codex mcp login thinkrank."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Start gemini and run /mcp auth thinkrank."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Add to Cursor"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Click \"Add to Cursor\". It opens Cursor with ThinkRank prefilled."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Confirm the install when Cursor asks."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Add to VS Code"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Click \"Add to VS Code\". It opens VS Code with ThinkRank prefilled."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Confirm the install when VS Code asks."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "In Windsurf, open Cascade → MCP servers → View raw config."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Add the thinkrank entry above under mcpServers, keeping your other servers."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Save, then refresh the MCP servers list."
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Token"
 msgstr ""
 
-#: assets/admin.js:289
+#: assets/admin.js:292
 msgid "Header"
 msgstr ""
 
 #. translators: %s: this site's MCP server URL.
-#: assets/admin.js:290
+#: assets/admin.js:293
 #, js-format
 msgid "In your client, add a remote MCP server over HTTP with the URL %s."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Add the header above to it, then connect."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Editors & CLI"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Add ThinkRank to your client"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Pick your assistant below it opens or copies fully configured."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "How it works"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "There is no connection token. Claude Code, Cursor, VS Code, Windsurf, and Claude Desktop need one to connect. OAuth apps, Codex and Gemini CLI don’t."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Connection token created."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Couldn’t create a connection token."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Create connection token"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "This site can no longer display the connection token: the security keys in wp-config.php changed after it was minted. Clients you’ve already set up keep working. Reset the token below to get one you can copy again; that disconnects those clients until you paste the new command."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Reset the connection token if it may have leaked. This disconnects Claude Code, Cursor, VS Code, Windsurf, and Claude Desktop. They’ll need the new token to reconnect. OAuth-connected apps, Codex and Gemini CLI are unaffected."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Reset token"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Reset connection token?"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Connection token reset."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Couldn’t reset the connection token. Please try again."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "A new token is generated immediately. Every header-based client (Claude Code, Cursor, VS Code, Windsurf, Claude Desktop) is disconnected and must reconnect with the new token. OAuth-connected apps like Claude on the web, Codex and Gemini CLI keep working."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Schema markup is off"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "These fields stay read-only until you enable schema markup in Schema Settings."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Go to Schema Settings"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Export SEO data from "
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "This will read metadata from your database and store a snapshot in your WordPress options table. No data will be modified or deleted."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Start Export"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Migrate snapshot to ThinkRank?"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "This writes ThinkRank SEO settings and metadata from the exported snapshot. It is safe to run more than once."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Running the migration again only fills ThinkRank settings and metadata that are still empty or at their defaults. Values you have already customized are preserved."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "We recommend creating a database backup before proceeding."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Start Migration"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Remove "
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid " data from database?"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "This will permanently delete all "
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid " meta keys from your posts and terms. This cannot be undone."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Only proceed if you have verified that ThinkRank is working correctly with the imported data."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Delete "
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid " Data"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Some data is not applied yet"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "This data stays preserved in the snapshot, but the source plugin's copy will be permanently removed."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid " Data Anyway"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid " snapshot?"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "This snapshot contains data that ThinkRank does not yet support:"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Deleting this snapshot means this data cannot be migrated in the future unless you reinstall the source plugin and re-export."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Delete Snapshot"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Rank Tracker daily keyword positions from Search Console"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "AI Internal Links with one-click insertion"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Custom Schema with display conditions"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Publisher Sitemaps for News & Video"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Branded email reports for your team"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Unlock the full ThinkRank toolkit"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Track rankings, build internal links with AI, ship custom schema with display conditions, and white-label your reports."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Activate your ThinkRank Pro license"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Add your license key to unlock automated rank tracking, AI internal links, custom schema controls, and branded reports."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "You've unlocked ThinkRank Pro"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "All Pro modules are running on this site. Manage your license anytime from the License page."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Activated"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Masked license key"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "General Schema Settings"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Control how ThinkRank generates and validates structured data across your site. These options apply to every site-level schema you enable."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Enable Schema Markup"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Master switch for site-level structured data. While this is off, the Organization, Website and Person forms stay read-only and no schema is output."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Knowledge Graph"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Optimize markup so Google can build a Knowledge Graph entry for your site recommended for brand and entity visibility in search."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Auto-Generate Schema"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Automatically build schema markup from your content so you do not have to maintain it by hand as posts and pages change."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Publish FAQ schema from page-builder accordions"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Read the accordions on Oxygen and Breakdance pages as FAQ content and publish FAQPage schema from them. Those builders have no ThinkRank FAQ module, so this is the only way their questions reach search engines. Leave it off if your accordions hold something other than questions and answers, such as specifications or a changelog: marking those up as an FAQ misdescribes the page."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Validation level"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Validation Level"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "How strictly ThinkRank validates the generated markup before it ships. Stricter levels catch more issues but may flag valid edge cases."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Remove product base"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Product pages are published at the site root. A base containing %product_cat% keeps the category path."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Remove product category base"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Product category pages are published without their prefix."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Remove parent categories"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "A subcategory is published under its own slug, without its parents."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Remove category base"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Post category pages are published without their prefix."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Redirects (301)"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "When on"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Could not load your permalink settings. Nothing has been changed, retry before editing."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Product URLs"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Category URLs"
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "These change the public address of every affected page. The previous address answers with a permanent (301) redirect to the new one, and turning a switch off later redirects the other way, so links and rankings are kept."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Your site uses plain permalinks (?p=123), which have no base to remove. Choose another structure under Settings → Permalinks to use these switches."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "These post categories keep their base, because a product category, page or post already uses the same address, or WordPress reserves it, such as for a date archive. Change the slug to give the post category the shorter address."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "These product categories keep their base, because a page or post already uses the same address, or WordPress reserves it, such as for a date archive. Change the slug to give the category the shorter address."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "Your permalink structure gives products no address of their own at the site root, so every product keeps its base while this switch is on. To remove the base, use a structure such as /%postname%/ under Settings → Permalinks."
 msgstr ""
 
-#: assets/admin.js:290
+#: assets/admin.js:293
 msgid "These products keep their base, because a page, post, category or media file already uses the same address, or WordPress reads it as something else, such as a date archive. Change the slug to give the product the shorter address."
 msgstr ""
 
 #. translators: %s: setting name.
-#: assets/admin.js:291
+#: assets/admin.js:294
 #, js-format
 msgid "%s is on. Old URLs now redirect to the new ones."
 msgstr ""
 
 #. translators: %s: setting name.
-#: assets/admin.js:292
+#: assets/admin.js:295
 #, js-format
 msgid "%s is off. The shorter URLs now redirect back."
 msgstr ""
 
-#: assets/admin.js:292
+#: assets/admin.js:295
 msgid "Not used yet"
 msgstr ""
 
 #. translators: %s: a date, e.g. 8/6/2026.
-#: assets/admin.js:293
+#: assets/admin.js:296
 #, js-format
 msgid "Last used %s"
 msgstr ""
 
-#: assets/admin.js:293
+#: assets/admin.js:296
 msgid "Last used recently"
 msgstr ""
 
-#: assets/admin.js:293
+#: assets/admin.js:296
 msgid "30 days from now"
 msgstr ""
 
-#: assets/admin.js:293
+#: assets/admin.js:296
 msgid "90 days from now"
 msgstr ""
 
-#: assets/admin.js:293
+#: assets/admin.js:296
 msgid "1 year from now"
 msgstr ""
 
-#: assets/admin.js:293
-#: assets/admin.js:295
+#: assets/admin.js:296
+#: assets/admin.js:298
 msgid "Never expires"
 msgstr ""
 
-#: assets/admin.js:293
+#: assets/admin.js:296
 msgid "Read-only"
 msgstr ""
 
 #. translators: %s: a date.
-#: assets/admin.js:294
+#: assets/admin.js:297
 #, js-format
 msgid "Expired %s"
 msgstr ""
 
 #. translators: %s: a date.
-#: assets/admin.js:295
+#: assets/admin.js:298
 #, js-format
 msgid "Expires %s"
 msgstr ""
 
 #. translators: %d: number of changes.
-#: assets/admin.js:296
+#: assets/admin.js:299
 #, js-format
 msgid "%d change in 30 days"
 msgid_plural "%d changes in 30 days"
@@ -25089,172 +25156,172 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: connection name.
-#: assets/admin.js:297
+#: assets/admin.js:300
 #, js-format
 msgid "Edit access for %s"
 msgstr ""
 
-#: assets/admin.js:297
+#: assets/admin.js:300
 msgid "Edit access"
 msgstr ""
 
 #. translators: %s: connection name.
-#: assets/admin.js:298
+#: assets/admin.js:301
 #, js-format
 msgid "Revoke %s"
 msgstr ""
 
-#: assets/admin.js:298
 #: assets/admin.js:301
+#: assets/admin.js:304
 msgid "Revoke"
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "Connected apps refreshed."
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "Couldn’t load connected apps. Reload and try again."
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "Couldn’t refresh connected apps."
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "Couldn’t revoke that connection. Please try again."
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "Access updated. It applies on the connection’s next request."
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "Couldn’t save that access. Please try again."
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "All access revoked and the connection token replaced."
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "Couldn’t revoke access. Please try again."
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "Loading connected apps…"
 msgstr ""
 
-#: assets/admin.js:298
+#: assets/admin.js:301
 msgid "This token has expired, so Claude Code, Cursor and VS Code are disconnected. Reset the token under Editors & CLI to reconnect them."
 msgstr ""
 
 #. translators: %s: a date.
-#: assets/admin.js:299
+#: assets/admin.js:302
 #, js-format
 msgid "This token expires on %s. Reset it or extend it before then to keep those clients connected."
 msgstr ""
 
-#: assets/admin.js:299
+#: assets/admin.js:302
 msgid "This token was created before tokens could expire, so it never does. Set an expiry under Edit access."
 msgstr ""
 
-#: assets/admin.js:299
+#: assets/admin.js:302
 msgid "Connected AI apps"
 msgstr ""
 
-#: assets/admin.js:299
+#: assets/admin.js:302
 msgid "Apps connected to this site via MCP. Each one acts as the administrator who approved it, limited to the areas you allow. Revoking cuts it off immediately."
 msgstr ""
 
-#: assets/admin.js:299
 #: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Revoke all access"
 msgstr ""
 
-#: assets/admin.js:299
+#: assets/admin.js:302
 msgid "No apps connected yet"
 msgstr ""
 
-#: assets/admin.js:299
+#: assets/admin.js:302
 msgid "When an AI client connects to this site, it will appear here."
 msgstr ""
 
-#: assets/admin.js:299
+#: assets/admin.js:302
 msgid "Claude Code, Cursor, VS Code"
 msgstr ""
 
 #. translators: %s: connection name.
-#: assets/admin.js:300
+#: assets/admin.js:303
 #, js-format
 msgid "Access for %s"
 msgstr ""
 
-#: assets/admin.js:300
+#: assets/admin.js:303
 msgid "Save access"
 msgstr ""
 
-#: assets/admin.js:300
+#: assets/admin.js:303
 msgid "Choose what this connection may read or change in each area. Tools outside its areas are hidden from it, and the change applies on its next request without reconnecting."
 msgstr ""
 
-#: assets/admin.js:300
+#: assets/admin.js:303
 msgid "Token expiry"
 msgstr ""
 
 #. translators: %s: the token's expiry, e.g. "Expires 1/2/2027" or "Expired 1/2/2026".
-#: assets/admin.js:301
+#: assets/admin.js:304
 #, js-format
 msgid "Now: %s."
 msgstr ""
 
-#: assets/admin.js:301
+#: assets/admin.js:304
 msgid "Keep as it is"
 msgstr ""
 
-#: assets/admin.js:301
+#: assets/admin.js:304
 msgid "Revoke connection?"
 msgstr ""
 
 #. translators: %s: app name.
-#: assets/admin.js:302
+#: assets/admin.js:305
 #, js-format
 msgid "“%s” will lose access immediately and must be re-approved to reconnect."
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Revoke all AI access?"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Every OAuth app loses access now and has to be approved again, and the connection token is replaced, which disconnects Claude Code, Cursor and VS Code until you paste the new command. Use this if you think a credential has leaked. MCP stays on."
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Hub connected"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Connect Hub"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "This site is connected to ThinkRank Hub"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Connect this site to ThinkRank Hub"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "ThinkRank navigation"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Book a free 30-minute onboarding call"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 #: assets/beaver.js:14
 #: assets/bricks.js:14
 #: assets/divi.js:14
@@ -25264,86 +25331,86 @@ msgstr ""
 msgid "Upgrade to ThinkRank Pro"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 #: assets/dashboard-widget.js:1
 msgid "Upgrade"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Failed to load roles."
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Access settings saved."
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Failed to save."
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Loading roles…"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Choose which user roles can access each ThinkRank area. Administrators always have full access."
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "No editable roles found."
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "Capability"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "cannot use ThinkRank"
 msgstr ""
 
-#: assets/admin.js:302
+#: assets/admin.js:305
 msgid "base"
 msgstr ""
 
 #. translators: %s: WordPress capability, e.g. edit_posts.
-#: assets/admin.js:303
+#: assets/admin.js:306
 #, js-format
 msgid "Roles marked \"cannot use ThinkRank\" lack the %s capability, which ThinkRank areas require in addition to the access granted here. You can still set their access now. It takes effect once the role gains that capability."
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Save changes"
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Usage Breakdown"
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "All time"
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Usage Overview"
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "AI usage, cost, and provider split for the selected period."
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Error loading analytics data:"
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "No Analytics Data Yet"
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Start using AI features to see your usage statistics here."
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 #: assets/beaver.js:22
 #: assets/bricks.js:22
 #: assets/divi.js:22
@@ -25353,62 +25420,62 @@ msgstr ""
 msgid "Last updated:"
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Feature Usage"
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Which AI features your site relied on most."
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "No feature usage recorded for this period."
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Provider Cost Breakdown"
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Spend split by AI provider."
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "No provider cost data for this period."
 msgstr ""
 
-#: assets/admin.js:303
+#: assets/admin.js:306
 msgid "Reporting period"
 msgstr ""
 
 #. translators: 1: smallest threshold, 2: largest threshold.
-#: assets/admin.js:304
+#: assets/admin.js:307
 #, js-format
 msgid "Enter a number from %1$d to %2$d."
 msgstr ""
 
-#: assets/admin.js:304
+#: assets/admin.js:307
 msgid "Thin below (words)"
 msgstr ""
 
-#: assets/admin.js:304
+#: assets/admin.js:307
 msgid "Thin below (characters)"
 msgstr ""
 
 #. translators: 1: post type label, 2: the site-wide default threshold.
-#: assets/admin.js:306
+#: assets/admin.js:309
 #, js-format
 msgid "%1$s: use the default (%2$d)"
 msgstr ""
 
 #. translators: %d: the site-wide default threshold.
-#: assets/admin.js:307
+#: assets/admin.js:310
 #, js-format
 msgid "Use the default (%d)"
 msgstr ""
 
 #. translators: %d: pages checked.
-#: assets/admin.js:308
+#: assets/admin.js:311
 #, js-format
 msgid "%d published page, none thin."
 msgid_plural "%d published pages, none thin."
@@ -25416,19 +25483,19 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: thin pages, 2: pages checked.
-#: assets/admin.js:309
+#: assets/admin.js:312
 #, js-format
 msgid "%1$d of %2$d published pages are under the threshold."
 msgstr ""
 
 #. translators: %d: post ID.
-#: assets/admin.js:310
+#: assets/admin.js:313
 #, js-format
 msgid "(no title) #%d"
 msgstr ""
 
 #. translators: %d: number of words.
-#: assets/admin.js:311
+#: assets/admin.js:314
 #, js-format
 msgid "%d word"
 msgid_plural "%d words"
@@ -25436,7 +25503,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of characters.
-#: assets/admin.js:312
+#: assets/admin.js:315
 #, js-format
 msgid "%d character"
 msgid_plural "%d characters"
@@ -25444,25 +25511,25 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: pages listed, 2: thin pages in total.
-#: assets/admin.js:313
+#: assets/admin.js:316
 #, js-format
 msgid "Showing the %1$d thinnest of %2$d."
 msgstr ""
 
-#: assets/admin.js:313
+#: assets/admin.js:316
 msgid "Could not read the thin content report."
 msgstr ""
 
-#: assets/admin.js:313
+#: assets/admin.js:316
 msgid "Could not save the threshold."
 msgstr ""
 
-#: assets/admin.js:313
+#: assets/admin.js:316
 msgid "Published pages with too little content to rank or to be worth citing. The length counted is what a visitor reads, so a page built in Elementor, Divi, Oxygen, Beaver or Bricks reports its real length rather than an empty one."
 msgstr ""
 
 #. translators: %d: published pages checked.
-#: assets/admin.js:314
+#: assets/admin.js:317
 #, js-format
 msgid "thin of %d published page checked"
 msgid_plural "thin of %d published pages checked"
@@ -25470,7 +25537,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: pages not yet counted.
-#: assets/admin.js:315
+#: assets/admin.js:318
 #, js-format
 msgid "Counting stopped with %d page left. Press Rescan to try again."
 msgid_plural "Counting stopped with %d pages left. Press Rescan to try again."
@@ -25478,474 +25545,474 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: pages still being counted.
-#: assets/admin.js:316
+#: assets/admin.js:319
 #, js-format
 msgid "Counting %d more page… Page builder content is resolved as it goes, so this takes a moment. The numbers above can only go up."
 msgid_plural "Counting %d more pages… Page builder content is resolved as it goes, so this takes a moment. The numbers above can only go up."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Default threshold (words)"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Default threshold (characters)"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Default saved."
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Applies to every post type that has no threshold of its own."
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Nothing published yet"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Publish some content and it will be checked here."
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Threshold reset to the default."
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Threshold saved."
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "focus keyword"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "canonical URL"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Facebook title"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Facebook description"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "Facebook image"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "X title"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "X description"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "X image"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "schema type"
 msgstr ""
 
-#: assets/admin.js:316
+#: assets/admin.js:319
 msgid "primary category"
 msgstr ""
 
 #. translators: %s: source plugin name.
-#: assets/admin.js:317
+#: assets/admin.js:320
 #, js-format
 msgid "%s snapshot exported."
 msgstr ""
 
 #. translators: %d: number of posts left unchanged.
-#: assets/admin.js:318
+#: assets/admin.js:321
 #, js-format
 msgid "Migration complete, but the FAQ & HowTo blocks in %d post have broken markup and were left unchanged. Fix that post in the editor."
 msgid_plural "Migration complete, but the FAQ & HowTo blocks in %d posts have broken markup and were left unchanged. Fix those posts in the editor."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:318
+#: assets/admin.js:321
 msgid "Migration complete, but some items were not imported. See the details on the card."
 msgstr ""
 
-#: assets/admin.js:318
+#: assets/admin.js:321
 msgid "Migration complete. ThinkRank is now using the imported data."
 msgstr ""
 
-#: assets/admin.js:318
+#: assets/admin.js:321
 msgid "The import operation failed."
 msgstr ""
 
 #. translators: %s: source plugin name.
-#: assets/admin.js:319
+#: assets/admin.js:322
 #, js-format
 msgid "%s data removed from the database."
 msgstr ""
 
 #. translators: %s: source plugin name.
-#: assets/admin.js:320
+#: assets/admin.js:323
 #, js-format
 msgid "Couldn’t remove %s data."
 msgstr ""
 
 #. translators: %s: source plugin name.
-#: assets/admin.js:321
+#: assets/admin.js:324
 #, js-format
 msgid "%s snapshot deleted."
 msgstr ""
 
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Couldn’t delete the snapshot."
 msgstr ""
 
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Snapshot ready"
 msgstr ""
 
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Restoring…"
 msgstr ""
 
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Detected"
 msgstr ""
 
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Snapshot available"
 msgstr ""
 
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Import failed"
 msgstr ""
 
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Migration complete"
 msgstr ""
 
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "ThinkRank is now using the imported SEO data."
 msgstr ""
 
-#: assets/admin.js:321
+#: assets/admin.js:324
 msgid "Some items need ThinkRank Pro"
 msgstr ""
 
 #. translators: %s: number of items not imported.
-#: assets/admin.js:322
+#: assets/admin.js:325
 #, js-format
 msgid "%s item (a redirect, custom schema or similar) was not imported because ThinkRank Pro is not active. It stays in the snapshot. Run the migration again after activating ThinkRank Pro, and keep the source plugin until then."
 msgid_plural "%s items (redirects, custom schemas or similar) were not imported because ThinkRank Pro is not active. They stay in the snapshot. Run the migration again after activating ThinkRank Pro, and keep the source plugin until then."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:322
+#: assets/admin.js:325
 msgid "Some items could not be imported"
 msgstr ""
 
 #. translators: %s: number of items refused.
-#: assets/admin.js:323
+#: assets/admin.js:326
 #, js-format
 msgid "%s item was refused and not imported. The source plugin and the snapshot still hold it."
 msgid_plural "%s items were refused and not imported. The source plugin and the snapshot still hold them."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:323
+#: assets/admin.js:326
 msgid "Some schema was not imported"
 msgstr ""
 
-#: assets/admin.js:323
+#: assets/admin.js:326
 msgid "Not imported, and still only in the source plugin:"
 msgstr ""
 
-#: assets/admin.js:323
+#: assets/admin.js:326
 msgid "Some values were kept"
 msgstr ""
 
 #. translators: 1: number of items, 2: source plugin name.
-#: assets/admin.js:324
+#: assets/admin.js:327
 #, js-format
 msgid "%1$s item already had its own ThinkRank values, so they were kept and the different values from %2$s were not imported. Copy them over by hand if you want them."
 msgid_plural "%1$s items already had their own ThinkRank values, so they were kept and the different values from %2$s were not imported. Copy them over by hand if you want them."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/admin.js:325
+#: assets/admin.js:328
 msgid "Some settings need your attention"
 msgstr ""
 
-#: assets/admin.js:325
+#: assets/admin.js:328
 msgid "Export snapshot"
 msgstr ""
 
-#: assets/admin.js:325
+#: assets/admin.js:328
 msgid "Export selected data"
 msgstr ""
 
-#: assets/admin.js:325
+#: assets/admin.js:328
 msgid "Restore to ThinkRank"
 msgstr ""
 
-#: assets/admin.js:325
+#: assets/admin.js:328
 msgid "Complete step 1 first to enable restore."
 msgstr ""
 
-#: assets/admin.js:325
+#: assets/admin.js:328
 msgid "Start migration"
 msgstr ""
 
 #. translators: %s: source plugin name.
-#: assets/admin.js:326
+#: assets/admin.js:329
 #, js-format
 msgid "Clean up %s data"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Delete snapshot"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Enter a valid email address."
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Enter a valid phone number."
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Twitter / X"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Enter the full profile URL, starting with https://"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Organization Identity"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Core details used in Organization schema markup"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Organization Type"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Type of organization for schema markup"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Organization Name"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Official name of your organization"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Organization URL"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Official website URL of your organization"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Organization Description"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Brief description of your organization"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Organization Logo"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Logo image used in Organization schema markup"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Business address, phone, and email are managed in Site Identity › Business Info for consistency across all local SEO features."
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Go there"
 msgstr ""
 
-#: assets/admin.js:326
+#: assets/admin.js:329
 msgid "Used as sameAs properties in Organization schema"
 msgstr ""
 
 #. translators: 1: profiles filled in, 2: profiles available.
-#: assets/admin.js:327
+#: assets/admin.js:330
 #, js-format
 msgid "%1$d of %2$d added"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Contact Point"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "ContactPoint schema nested inside Organization"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Contact Type"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Nature of this contact point"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Contact Phone"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Contact phone number for this point"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Contact Email"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Contact email address"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Contact Hours"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Auto-synced from Local SEO"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "No hours configured yet set business hours in Site Identity › Business Info."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Failed to load analytics settings. Please try again."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Failed to load analytics data. Please check your Google API connections in the Integrations tab."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Failed to refresh data."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Failed to refresh analytics data. Please try again."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "SEO Analytics & Intelligence"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "SEO Analytics is on."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "SEO Analytics is off."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Enable SEO Analytics"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "SEO Analytics features are disabled. Enable to access Google API integration and AI insights."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "See which questions your guides leave unanswered across the whole site, not one post at a time."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Check question coverage on every post of a type in one background run"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Sort the post list by coverage to plan your next refresh"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Find the questions most often missing across your content"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Know exactly where you rank. Track your target keywords over time so you can see what is working and react before you lose positions."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Monitor daily keyword positions straight from Search Console"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Spot rank gains and drops at a glance with change indicators"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Follow your progress over time to prove your SEO results"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Rankings decay over time. Traffic Recovery finds the posts quietly losing search traffic and tells you exactly what to update to win it back."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Automatically detect decaying content from your Search Console data"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Get an AI refresh brief for each post: what is outdated and what to add"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Apply an optimized title and meta description, then re-score in one click"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "If Google has not indexed a page, it cannot rank. Index Status shows you which pages are indexed so you can fix the ones that are being missed."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "See indexed, not-indexed, and crawled counts at a glance"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Review the index status and last-crawled date for every page"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Catch pages Google is missing before they cost you traffic"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Analytics settings saved successfully."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 msgid "Failed to save analytics settings. Please try again."
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 #: assets/beaver.js:37
 #: assets/bricks.js:37
 #: assets/divi.js:37
@@ -25956,7 +26023,7 @@ msgstr ""
 msgid "Files"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 #: assets/beaver.js:29
 #: assets/beaver.js:37
 #: assets/bricks.js:29
@@ -25973,7 +26040,7 @@ msgstr ""
 msgid "Images"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 #: assets/beaver.js:37
 #: assets/bricks.js:37
 #: assets/divi.js:37
@@ -25984,7 +26051,7 @@ msgstr ""
 msgid "Videos"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 #: assets/beaver.js:37
 #: assets/bricks.js:37
 #: assets/divi.js:37
@@ -25995,7 +26062,7 @@ msgstr ""
 msgid "Audio"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 #: assets/beaver.js:37
 #: assets/bricks.js:37
 #: assets/divi.js:37
@@ -26006,7 +26073,7 @@ msgstr ""
 msgid "Documents"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 #: assets/beaver.js:37
 #: assets/bricks.js:37
 #: assets/divi.js:37
@@ -26017,8 +26084,8 @@ msgstr ""
 msgid "The WordPress media library is unavailable on this screen."
 msgstr ""
 
-#: assets/admin.js:327
-#: assets/admin.js:331
+#: assets/admin.js:330
+#: assets/admin.js:334
 #: assets/beaver.js:37
 #: assets/beaver.js:41
 #: assets/bricks.js:37
@@ -26036,7 +26103,7 @@ msgstr ""
 msgid "Select Media"
 msgstr ""
 
-#: assets/admin.js:327
+#: assets/admin.js:330
 #: assets/beaver.js:37
 #: assets/bricks.js:37
 #: assets/divi.js:37
@@ -26048,7 +26115,7 @@ msgid "Use this media"
 msgstr ""
 
 #. translators: %s: accepted file types, e.g. "Images".
-#: assets/admin.js:328
+#: assets/admin.js:331
 #: assets/beaver.js:38
 #: assets/bricks.js:38
 #: assets/divi.js:38
@@ -26061,7 +26128,7 @@ msgid "Only %s can be uploaded here."
 msgstr ""
 
 #. translators: %s: maximum upload size, e.g. "5 MB".
-#: assets/admin.js:329
+#: assets/admin.js:332
 #: assets/beaver.js:39
 #: assets/bricks.js:39
 #: assets/divi.js:39
@@ -26073,7 +26140,7 @@ msgstr ""
 msgid "That file is larger than the %s limit."
 msgstr ""
 
-#: assets/admin.js:329
+#: assets/admin.js:332
 #: assets/beaver.js:39
 #: assets/bricks.js:39
 #: assets/divi.js:39
@@ -26084,8 +26151,8 @@ msgstr ""
 msgid "Upload failed. Please try again."
 msgstr ""
 
-#: assets/admin.js:329
-#: assets/admin.js:330
+#: assets/admin.js:332
+#: assets/admin.js:333
 #: assets/beaver.js:39
 #: assets/beaver.js:40
 #: assets/bricks.js:39
@@ -26103,7 +26170,7 @@ msgstr ""
 msgid "Remove media"
 msgstr ""
 
-#: assets/admin.js:329
+#: assets/admin.js:332
 #: assets/beaver.js:39
 #: assets/bricks.js:39
 #: assets/divi.js:39
@@ -26114,8 +26181,8 @@ msgstr ""
 msgid "Selected media"
 msgstr ""
 
-#: assets/admin.js:329
-#: assets/admin.js:331
+#: assets/admin.js:332
+#: assets/admin.js:334
 #: assets/beaver.js:39
 #: assets/beaver.js:41
 #: assets/bricks.js:39
@@ -26134,7 +26201,7 @@ msgid "Uploading…"
 msgstr ""
 
 #. translators: 1: width in pixels, 2: height in pixels.
-#: assets/admin.js:330
+#: assets/admin.js:333
 #: assets/beaver.js:40
 #: assets/bricks.js:40
 #: assets/divi.js:40
@@ -26146,7 +26213,7 @@ msgstr ""
 msgid "%1$d × %2$d px"
 msgstr ""
 
-#: assets/admin.js:330
+#: assets/admin.js:333
 #: assets/beaver.js:6
 #: assets/beaver.js:40
 #: assets/bricks.js:6
@@ -26165,7 +26232,7 @@ msgid "Image"
 msgstr ""
 
 #. translators: %s: field label, e.g. "Organization Logo".
-#: assets/admin.js:331
+#: assets/admin.js:334
 #: assets/beaver.js:41
 #: assets/bricks.js:41
 #: assets/divi.js:41
@@ -26177,7 +26244,7 @@ msgstr ""
 msgid "Select media for %s"
 msgstr ""
 
-#: assets/admin.js:331
+#: assets/admin.js:334
 #: assets/beaver.js:41
 #: assets/bricks.js:41
 #: assets/divi.js:41
@@ -26189,7 +26256,7 @@ msgid "Drop a file or browse"
 msgstr ""
 
 #. translators: 1: accepted types, 2: max size.
-#: assets/admin.js:332
+#: assets/admin.js:335
 #: assets/beaver.js:42
 #: assets/bricks.js:42
 #: assets/divi.js:42
@@ -26201,7 +26268,7 @@ msgstr ""
 msgid "%1$s · up to %2$s"
 msgstr ""
 
-#: assets/admin.js:332
+#: assets/admin.js:335
 msgid "Failed to load ThinkRank interface. Please refresh the page."
 msgstr ""
 

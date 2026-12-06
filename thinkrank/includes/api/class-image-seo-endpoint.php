@@ -242,6 +242,11 @@ class Image_SEO_Endpoint extends WP_REST_Controller {
         // and otherwise says why (#1215).
         $stats['ai_unavailable'] = $this->image_manager->ai_alt_unavailable_reason();
 
+        // The model, and so the quota, image requests use (#1627).
+        $stats['ai_image_model'] = null === $stats['ai_unavailable']
+            ? (new \ThinkRank\AI\Vision_Client())->image_model()
+            : '';
+
         return new WP_REST_Response($stats, 200);
     }
 

@@ -65,6 +65,18 @@ class Multilingual_Manager {
         'hero_cta_text',
     ];
 
+    /**
+     * Schema settings keys that hold free text a visitor reads (#1608).
+     *
+     * The Organization description is published from the schema settings, not
+     * from Site Identity: `site_description` is only the fallback for an empty
+     * field. Kept apart from the Site Identity list because the two live in
+     * different settings categories and are saved by different screens.
+     */
+    private const TRANSLATABLE_SCHEMA_KEYS = [
+        'organization_description',
+    ];
+
     /** Translation domain both providers group these strings under. */
     private const STRING_DOMAIN = 'ThinkRank';
 
@@ -114,6 +126,13 @@ class Multilingual_Manager {
         // REST and for WP-CLI, so it would have translated exactly the requests
         // that must not be, while skipping output rendered outside a page view.
         add_filter('thinkrank_site_identity_settings', [$this, 'translate_site_identity_text']);
+
+        // The Organization description, on the same terms (#1608). The schema
+        // settings reach the front end through one accessor in SEO_Manager, and
+        // a deployed site-wide node carries the description baked in, so both
+        // are filtered: the live fallback node and the stored snapshot.
+        add_filter('thinkrank_schema_settings', [$this, 'translate_schema_settings_text']);
+        add_filter('thinkrank_deployed_site_schema', [$this, 'translate_deployed_site_schema'], 10, 2);
 
         // Registration only needs to reach the provider's string UI, so the admin
         // is the only place it has to run.
@@ -245,11 +264,18 @@ class Multilingual_Manager {
      * @return void
      */
     public function register_site_identity_strings($manager_type, $settings = []): void {
-        if ('site_identity' !== $manager_type || !is_array($settings)) {
+        if (!is_array($settings)) {
             return;
         }
 
-        $this->register_strings($settings);
+        if ('site_identity' === $manager_type) {
+            $this->register_strings($settings, self::TRANSLATABLE_TEXT_KEYS);
+            return;
+        }
+
+        if ('schema_management_system' === $manager_type) {
+            $this->register_strings($settings, self::TRANSLATABLE_SCHEMA_KEYS);
+        }
     }
 
     /**
@@ -270,17 +296,39 @@ class Multilingual_Manager {
 
         $manager = new \ThinkRank\SEO\Site_Identity_Manager();
 
-        $this->register_strings((array) $manager->get_settings('site'));
+        $this->register_strings((array) $manager->get_settings('site'), self::TRANSLATABLE_TEXT_KEYS);
+
+        // The value registered is the one published, which is Site Identity's
+        // description when the schema field is empty (#1608).
+        $this->register_strings($this->stored_schema_settings(), self::TRANSLATABLE_SCHEMA_KEYS);
+    }
+
+    /**
+     * Site-wide schema settings as stored, before any translation.
+     *
+     * @return array<string,mixed>
+     */
+    private function stored_schema_settings(): array {
+        if (!class_exists('\ThinkRank\SEO\Schema_Management_System')) {
+            return [];
+        }
+
+        // Settings-only: the full constructor wires the schema builder and the
+        // cache layer, none of which a settings read needs.
+        $manager = new \ThinkRank\SEO\Schema_Management_System(true);
+
+        return (array) $manager->get_settings('site', null);
     }
 
     /**
      * Hand the provider each non-empty free-text value.
      *
-     * @param array<string,mixed> $settings Site Identity settings.
+     * @param array<string,mixed> $settings Settings to read the values from.
+     * @param string[]            $keys     The free-text keys of that category.
      * @return void
      */
-    private function register_strings(array $settings): void {
-        foreach (self::TRANSLATABLE_TEXT_KEYS as $key) {
+    private function register_strings(array $settings, array $keys): void {
+        foreach ($keys as $key) {
             $value = isset($settings[$key]) ? (string) $settings[$key] : '';
 
             if ('' === trim($value)) {
@@ -321,13 +369,87 @@ class Multilingual_Manager {
      * @return array<string,mixed>
      */
     public function translate_site_identity_text($settings): array {
-        $settings = (array) $settings;
+        return $this->translate_keys((array) $settings, self::TRANSLATABLE_TEXT_KEYS);
+    }
 
+    /**
+     * Translate the free-text schema settings for the current language (#1608).
+     *
+     * Filters `thinkrank_schema_settings`, which SEO_Manager applies in the one
+     * accessor its front-end schema output reads the settings through. Same
+     * provider rules as the Site Identity text.
+     *
+     * @param mixed $settings Site-wide schema settings.
+     * @return array<string,mixed>
+     */
+    public function translate_schema_settings_text($settings): array {
+        return $this->translate_keys((array) $settings, self::TRANSLATABLE_SCHEMA_KEYS);
+    }
+
+    /**
+     * Swap the translated description into a deployed site-wide node (#1608).
+     *
+     * A deployed node is a snapshot written when the schema was saved, so it
+     * holds the default-language description and translating the settings never
+     * reaches it. The description is only replaced while it is still the one the
+     * settings produced, in full or cut to the 160 characters the schema builder
+     * keeps, so a description someone wrote into the node itself is left alone.
+     *
+     * @param mixed  $node        Deployed schema node.
+     * @param string $schema_type Schema type the row is stored under.
+     * @return mixed The node, with its description translated when it matches.
+     */
+    public function translate_deployed_site_schema($node, $schema_type = '') {
+        unset($schema_type);
+
+        if (!is_array($node) || !isset($node['description']) || !is_string($node['description'])) {
+            return $node;
+        }
+
+        if ('wpml' !== $this->provider && 'polylang' !== $this->provider) {
+            return $node;
+        }
+
+        $settings = $this->stored_schema_settings();
+        $original = isset($settings['organization_description']) ? (string) $settings['organization_description'] : '';
+
+        if ('' === trim($original)) {
+            return $node;
+        }
+
+        $translated = $this->translate_string('organization_description', $original);
+
+        if ($translated === $original) {
+            return $node;
+        }
+
+        $original   = \ThinkRank\Core\Seo_Text::normalize_schema_text($original);
+        $translated = \ThinkRank\Core\Seo_Text::normalize_schema_text($translated);
+
+        // The cut form is compared as stored: normalising it would strip the
+        // ellipsis the builder added, and it would never match again.
+        if (\ThinkRank\Core\Seo_Text::normalize_schema_text($node['description']) === $original) {
+            $node['description'] = $translated;
+        } elseif ($node['description'] === \ThinkRank\Core\Seo_Text::trim_to_length($original, 160)) {
+            $node['description'] = \ThinkRank\Core\Seo_Text::trim_to_length($translated, 160);
+        }
+
+        return $node;
+    }
+
+    /**
+     * Run the given free-text keys through the active provider.
+     *
+     * @param array<string,mixed> $settings Settings to translate.
+     * @param string[]            $keys     Keys holding free text.
+     * @return array<string,mixed>
+     */
+    private function translate_keys(array $settings, array $keys): array {
         if ('wpml' !== $this->provider && 'polylang' !== $this->provider) {
             return $settings;
         }
 
-        foreach (self::TRANSLATABLE_TEXT_KEYS as $key) {
+        foreach ($keys as $key) {
             if (!isset($settings[$key])) {
                 continue;
             }

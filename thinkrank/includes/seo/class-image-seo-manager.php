@@ -189,6 +189,18 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
     private string $last_ai_alt_error = '';
 
     /**
+     * The rate limit the most recent fill ran into, or null.
+     *
+     * Set when the provider refused the request with a 429 that outlasted
+     * the retry. The image is then left exactly as it was, and a bulk batch
+     * stops at it (#1627).
+     *
+     * @since 2.24.1
+     * @var array{retry_after: int, long_term: bool, message: string}|null
+     */
+    private ?array $last_rate_limit = null;
+
+    /**
      * Images an explicit AI batch could not describe, keyed by attachment ID
      * with the reason, or null outside bulk_fill_missing_alt().
      *
@@ -1014,6 +1026,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
     public function fill_attachment_alt(int $attachment_id, bool $overwrite = false, bool $purge = true): bool {
         $this->last_fill_skip_reason = '';
         $this->last_ai_alt_error = '';
+        $this->last_rate_limit   = null;
 
         if (!wp_attachment_is_image($attachment_id)) {
             return false;
@@ -1040,7 +1053,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         $format = $settings['alt_format'] ?? '%filename%';
 
         $value         = '';
-        $from_ai       = false;
+        $value_source  = 'template';
         $keep_existing = false;
         $field_values  = [];
 
@@ -1054,7 +1067,17 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         // text the image already has is never replaced by the template: with
         // overwrite on, that turned a failed AI call into lost hand-written
         // alt text (#1039).
-        if (!$this->bulk_dry_run && 'ai' === $this->resolve_alt_source($settings)) {
+        $local = (!$this->bulk_dry_run && 'ai' === $this->resolve_alt_source($settings))
+            ? $this->describe_without_ai($attachment_id, $fields)
+            : null;
+
+        if (null !== $local) {
+            // A crop of a described original, or an SVG with a descriptive
+            // title: no AI request is needed (#1627).
+            $value        = $local['alt'];
+            $value_source = $local['source'];
+            $field_values = array_intersect_key($local, array_flip($fields));
+        } elseif (!$this->bulk_dry_run && 'ai' === $this->resolve_alt_source($settings)) {
             if ([] === $fields) {
                 $value = $this->ai_alt_or_empty($this->generate_ai_alt($attachment_id));
             } else {
@@ -1067,7 +1090,17 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
                     $field_values = array_intersect_key($described, array_flip($fields));
                 }
             }
-            $from_ai = '' !== $value;
+            if ('' !== $value) {
+                $value_source = 'ai';
+            }
+
+            // A rate limit says nothing about the image. Leave it exactly as
+            // it was: no template text, which later AI runs would then skip as
+            // descriptive, and no failure entry. The batch stops here and the
+            // next one starts from this image (#1627).
+            if (null !== $this->last_rate_limit) {
+                return false;
+            }
 
             if ('' === $value) {
                 if ('' === $this->last_ai_alt_error) {
@@ -1152,7 +1185,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
                 $this->bulk_alt_changes[$attachment_id] = [
                     'before' => $existing,
                     'after'  => $value,
-                    'source' => $from_ai ? 'ai' : 'template',
+                    'source' => $value_source,
                 ] + $field_changes;
             }
             $this->record_alt_write($attachment_id, $purge);
@@ -1182,7 +1215,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
 
         $due = [];
         foreach ($this->ai_fields_enabled($settings) as $field) {
-            if ($overwrite || '' === trim($this->attachment_field($attachment_id, $field))) {
+            if ($overwrite || $this->field_is_unset($attachment_id, $this->attachment_field($attachment_id, $field))) {
                 $due[] = $field;
             }
         }
@@ -1236,7 +1269,21 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
      * @return bool True when a caption or description was written.
      */
     private function fill_ai_fields_only(int $attachment_id, string $existing, array $fields, bool $purge): bool {
-        $described = $this->generate_ai_fields($attachment_id, $fields);
+        // A crop whose original has every field asked for copies them, with
+        // no AI request (#1627).
+        $inherited = $this->original_fields($attachment_id, $fields);
+        $source    = 'original';
+        if (count($inherited) === count($fields)) {
+            $described = ['alt' => $existing] + $inherited;
+        } else {
+            $described = $this->generate_ai_fields($attachment_id, $fields);
+            $source    = 'ai';
+
+            // Rate limited: left as it was, see fill_attachment_alt().
+            if (null !== $this->last_rate_limit) {
+                return false;
+            }
+        }
 
         if ('' === $this->ai_alt_or_empty($described['alt'])) {
             if ('' === $this->last_ai_alt_error) {
@@ -1261,7 +1308,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
             $this->bulk_alt_changes[$attachment_id] = [
                 'before' => $existing,
                 'after'  => $existing,
-                'source' => 'ai',
+                'source' => $source,
             ] + $changes;
         }
         $this->record_alt_write($attachment_id, $purge);
@@ -1305,7 +1352,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
             }
             $value  = 'description' === $field ? sanitize_textarea_field((string) $value) : sanitize_text_field((string) $value);
             $before = $this->attachment_field($attachment_id, $field);
-            if ('' === trim($value) || $before === $value || (!$overwrite && '' !== trim($before))) {
+            if ('' === trim($value) || $before === $value || (!$overwrite && !$this->field_is_unset($attachment_id, $before))) {
                 continue;
             }
             $wanted[$field] = ['before' => $before, 'after' => $value];
@@ -1330,16 +1377,29 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         $changes = [];
         foreach ($wanted as $field => $change) {
             $column = $columns[$field];
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- an atomic fill-if-empty; the post cache is cleaned below.
-            $affected = $wpdb->query(
-                $wpdb->prepare(
-                    // The column comes from the fixed map above, never from input.
-                    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-                    "UPDATE {$wpdb->posts} SET {$column} = %s WHERE ID = %d AND post_type = 'attachment' AND TRIM({$column}) = ''",
-                    $change['after'],
-                    $attachment_id
-                )
-            );
+            // Core's URL placeholder counts as empty (#1627). It is replaced
+            // only while it is still exactly that placeholder, so a value
+            // saved during the AI call survives as an empty field's does.
+            // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- an atomic fill-if-empty; the column comes from the fixed map above, never from input; the post cache is cleaned below.
+            if ('' !== trim($change['before'])) {
+                $affected = $wpdb->query(
+                    $wpdb->prepare(
+                        "UPDATE {$wpdb->posts} SET {$column} = %s WHERE ID = %d AND post_type = 'attachment' AND {$column} = %s",
+                        $change['after'],
+                        $attachment_id,
+                        $change['before']
+                    )
+                );
+            } else {
+                $affected = $wpdb->query(
+                    $wpdb->prepare(
+                        "UPDATE {$wpdb->posts} SET {$column} = %s WHERE ID = %d AND post_type = 'attachment' AND TRIM({$column}) = ''",
+                        $change['after'],
+                        $attachment_id
+                    )
+                );
+            }
+            // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
             if (1 === (int) $affected) {
                 $changes[$field] = $change;
             }
@@ -1383,6 +1443,10 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
                 'caption'     => sanitize_text_field($described['caption']),
                 'description' => sanitize_textarea_field($described['description']),
             ];
+        } catch (\ThinkRank\AI\Rate_Limit_Exception $e) {
+            $this->note_rate_limit($e);
+
+            return $empty;
         } catch (\Throwable $e) {
             $this->last_ai_alt_error = wp_strip_all_tags($e->getMessage());
 
@@ -1407,6 +1471,201 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         $parent = (int) get_post_field('post_parent', $attachment_id);
 
         return $parent > 0 ? (string) get_the_title($parent) : '';
+    }
+
+    /**
+     * Record a rate limit from the AI provider.
+     *
+     * @since 2.24.1
+     * @param \ThinkRank\AI\Rate_Limit_Exception $e The refusal.
+     * @return void
+     */
+    protected function note_rate_limit(\ThinkRank\AI\Rate_Limit_Exception $e): void {
+        // The message was escaped for the exception; the report carries it as text.
+        $this->last_ai_alt_error = html_entity_decode(wp_strip_all_tags($e->getMessage()), ENT_QUOTES, 'UTF-8');
+        $this->last_rate_limit   = [
+            'retry_after' => $e->retry_after(),
+            'long_term'   => $e->is_long_term(),
+            'message'     => $this->last_ai_alt_error,
+        ];
+    }
+
+    /**
+     * The rate limit the most recent fill ran into, or null.
+     *
+     * @since 2.24.1
+     * @return array{retry_after: int, long_term: bool, message: string}|null
+     */
+    public function last_rate_limit(): ?array {
+        return $this->last_rate_limit;
+    }
+
+    /**
+     * Whether a caption or description counts as not written.
+     *
+     * Empty, or core's placeholder: when an image is cropped in the
+     * Customizer (site logo, site icon, custom header) and the original has
+     * no description, core stores the crop's own file URL as its description
+     * (`wp_copy_parent_attachment_properties()`, `WP_Site_Icon`,
+     * `Custom_Image_Header`). Core never reads it back. Counting it as
+     * written left those images out of every fill without Overwrite (#1627).
+     *
+     * @since 2.24.1
+     * @param int    $attachment_id Attachment ID.
+     * @param string $value         Stored caption or description.
+     * @return bool
+     */
+    private function field_is_unset(int $attachment_id, string $value): bool {
+        return '' === trim($value) || $this->is_url_placeholder($attachment_id, $value);
+    }
+
+    /**
+     * Whether a value is only the attachment's own file URL.
+     *
+     * Matched by file name, against the attached file, the original before
+     * `-scaled`, the attachment URL and the GUID, so a domain or https move
+     * still matches. Hand-written text, or a link to another file, never does.
+     *
+     * @since 2.24.1
+     * @param int    $attachment_id Attachment ID.
+     * @param string $value         Stored value.
+     * @return bool
+     */
+    private function is_url_placeholder(int $attachment_id, string $value): bool {
+        $value = trim($value);
+        if ('' === $value || preg_match('/\s/', $value) || !preg_match('#^https?://#i', $value)) {
+            return false;
+        }
+
+        $path = wp_parse_url($value, PHP_URL_PATH);
+        if (!is_string($path) || '' === $path) {
+            return false;
+        }
+        $name = wp_basename($path);
+
+        $own = [
+            get_attached_file($attachment_id),
+            function_exists('wp_get_original_image_path') ? wp_get_original_image_path($attachment_id) : '',
+            wp_get_attachment_url($attachment_id),
+            (string) wp_parse_url((string) get_post_field('guid', $attachment_id, 'raw'), PHP_URL_PATH),
+        ];
+
+        foreach ($own as $candidate) {
+            if (is_string($candidate) && '' !== $candidate && wp_basename($candidate) === $name) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Alt text an image can get without an AI request, or null.
+     *
+     * A crop (site logo, site icon, header) copies its original's alt text,
+     * caption and description: core links a crop to its original through
+     * `post_parent`, and describing it again cost a request. An SVG, which no
+     * provider can read, uses its own `<title>` or `<desc>` when that is
+     * descriptive (#1627).
+     *
+     * @since 2.24.1
+     * @param int      $attachment_id Attachment ID.
+     * @param string[] $fields        Caption/description fields due.
+     * @return array<string, string>|null `alt`, `source` ('original' or 'svg') and any fields found.
+     */
+    private function describe_without_ai(int $attachment_id, array $fields): ?array {
+        $parent = $this->original_of($attachment_id);
+        if ($parent > 0) {
+            $alt = trim((string) get_post_meta($parent, '_wp_attachment_image_alt', true));
+            if ('' !== $alt && Alt_Text_Quality::is_descriptive($alt)) {
+                return ['alt' => $alt, 'source' => 'original'] + $this->original_fields($attachment_id, $fields);
+            }
+        }
+
+        if ('image/svg+xml' === (string) get_post_mime_type($attachment_id)) {
+            $text = $this->svg_text($attachment_id);
+            if ('' !== $text && Alt_Text_Quality::is_descriptive($text)) {
+                return ['alt' => $text, 'source' => 'svg'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The image a crop was made from, or 0.
+     *
+     * @since 2.24.1
+     * @param int $attachment_id Attachment ID.
+     * @return int
+     */
+    private function original_of(int $attachment_id): int {
+        $parent = (int) get_post_field('post_parent', $attachment_id, 'raw');
+
+        return ($parent > 0 && $parent !== $attachment_id && 'attachment' === get_post_type($parent) && wp_attachment_is_image($parent))
+            ? $parent
+            : 0;
+    }
+
+    /**
+     * The caption/description a crop's original has written, by field.
+     *
+     * @since 2.24.1
+     * @param int      $attachment_id Attachment ID (the crop).
+     * @param string[] $fields        Fields wanted.
+     * @return array<string, string>
+     */
+    private function original_fields(int $attachment_id, array $fields): array {
+        $parent = $this->original_of($attachment_id);
+        $values = [];
+
+        if (0 === $parent) {
+            return $values;
+        }
+
+        foreach ($fields as $field) {
+            $value = $this->attachment_field($parent, $field);
+            if (!$this->field_is_unset($parent, $value)) {
+                $values[$field] = $value;
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * An SVG's own `<title>`, or else `<desc>`, as plain text.
+     *
+     * Read with a pattern, not an XML parser, so no entity, external
+     * reference or script in the file is ever processed.
+     *
+     * @since 2.24.1
+     * @param int $attachment_id Attachment ID.
+     * @return string
+     */
+    private function svg_text(int $attachment_id): string {
+        $path = get_attached_file($attachment_id);
+        if (!is_string($path) || !is_readable($path) || (int) filesize($path) > 1048576) {
+            return '';
+        }
+
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- reading a local upload, not a remote fetch.
+        $svg = (string) file_get_contents($path);
+
+        foreach (['title', 'desc'] as $tag) {
+            if (!preg_match('#<' . $tag . '\b[^>]*>(.*?)</' . $tag . '>#is', $svg, $m)) {
+                continue;
+            }
+
+            $text = (string) preg_replace('#<!\[CDATA\[(.*?)\]\]>#s', '$1', $m[1]);
+            $text = html_entity_decode(wp_strip_all_tags($text), ENT_QUOTES | ENT_XML1, 'UTF-8');
+            $text = sanitize_text_field($text);
+            if ('' !== $text) {
+                return mb_substr($text, 0, 125);
+            }
+        }
+
+        return '';
     }
 
     /**
@@ -1732,6 +1991,10 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
             }
 
             return $alt;
+        } catch (\ThinkRank\AI\Rate_Limit_Exception $e) {
+            $this->note_rate_limit($e);
+
+            return '';
         } catch (\Throwable $e) {
             $this->last_ai_alt_error = wp_strip_all_tags($e->getMessage());
 
@@ -1786,6 +2049,10 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
      *     @type string $ai_error  AI mode: the first failure's message, or ''.
      *     @type int    $captions_written     Only when the batch writes AI captions: how many it wrote.
      *     @type int    $descriptions_written Only when the batch writes AI descriptions: how many it wrote.
+     *     @type array  $rate_limited Only when the AI provider refused a request with a 429: the batch
+     *                                stopped at that image (attachment_id) and left it as it was, and
+     *                                next_offset points at it. retry_after is the wait in seconds (0 when
+     *                                unknown); long_term is true for a quota that will not lift soon.
      * }
      */
     public function bulk_fill_missing_alt(array $args = []): array {
@@ -1893,8 +2160,13 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         $check_edit    = get_current_user_id() > 0;
         $not_permitted = 0;
 
+        // Where a rate limit stopped the batch: the image it refused, which
+        // the next batch starts from (#1627).
+        $rate_limited = null;
+        $stopped_at   = null;
+
         try {
-            foreach ($ids as $id) {
+            foreach (array_values($ids) as $index => $id) {
                 $processed++;
 
                 if ($check_edit && !current_user_can('edit_post', (int) $id)) {
@@ -1903,6 +2175,15 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
                 }
 
                 $this->fill_attachment_alt((int) $id, $overwrite);
+
+                // Every other image in the batch would be refused as well, so
+                // none of them is sent.
+                if (null !== $this->last_rate_limit) {
+                    $rate_limited = $this->last_rate_limit + ['attachment_id' => (int) $id];
+                    $stopped_at   = $index;
+                    $processed--;
+                    break;
+                }
             }
         } finally {
             $written                   = array_values(array_unique($this->deferred_alt_purge ?? []));
@@ -1986,7 +2267,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         $failed  = count($failures);
         $skipped = max(0, $processed - $changed - $failed);
 
-        $next_offset = $offset + count($ids);
+        $next_offset = $offset + (null !== $stopped_at ? $stopped_at : count($ids));
 
         // An empty batch means there is nothing left to walk, whatever the
         // total claims. Deriving `done` from the count alone let any drift
@@ -1995,6 +2276,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         // re-requesting up to 10,000 times.
         $exhausted = empty($ids);
         $remaining = $exhausted ? 0 : max(0, $total - $next_offset);
+        $done      = null === $rate_limited && ($exhausted || $next_offset >= $total);
 
         // Bulk writes change the Site SEO Analyzer's "images have alt text" coverage.
         if ($changed > 0) {
@@ -2009,7 +2291,7 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
             'offset'      => $offset,
             'next_offset' => $next_offset,
             'remaining'   => $remaining,
-            'done'        => $exhausted || $next_offset >= $total,
+            'done'        => $done,
             'skipped_low_quality' => $low_quality,
             'skipped_no_permission' => $not_permitted,
             'changes'     => $change_rows,
@@ -2026,6 +2308,14 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
 
         if (null !== $ai_unavailable) {
             $report['ai_unavailable'] = $ai_unavailable;
+        }
+
+        // The provider refused the request: the batch stopped at that image
+        // and left it as it was. A short-term limit lifts after retry_after
+        // seconds; a long-term one (a daily quota, a spent balance) does not
+        // lift until the provider resets it (#1627).
+        if (null !== $rate_limited) {
+            $report['rate_limited'] = $rate_limited;
         }
 
         // Only a batch that asked for AI itself records failures; one run

@@ -252,6 +252,10 @@ class Settings {
         'gemini_model' => self::DEFAULT_GEMINI_MODEL,
         'openrouter_api_key' => '',
         'openrouter_model' => self::DEFAULT_OPENROUTER_MODEL,
+        // Model for image requests (alt text, captions, descriptions). Empty
+        // means the selected model on Gemini and the vision default on OpenAI
+        // and Anthropic (#1627).
+        'ai_vision_model' => '',
         // OpenAI-compatible endpoint (Ollama, LM Studio, vLLM, Azure OpenAI,
         // Groq, a company gateway…). No default URL or model: this provider
         // does nothing until the administrator names a server (#721).
@@ -967,6 +971,7 @@ class Settings {
             case 'gemini_model':
             case 'openrouter_model':
             case 'openai_compatible_model':
+            case 'ai_vision_model':
                 // Model ids may contain dots and slashes (e.g. "gpt-4.1" or
                 // "openai/gpt-4o-mini") and users can enter custom models, so
                 // sanitize_key() would corrupt them — use text-field sanitizing.

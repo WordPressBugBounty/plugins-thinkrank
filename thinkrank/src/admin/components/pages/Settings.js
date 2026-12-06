@@ -547,6 +547,10 @@ const Settings = () => {
 	const [revealApiKey, setRevealApiKey] = useState(false);
 	const [deleteDataOnUninstall, setDeleteDataOnUninstall] = useState(false);
 	const [enableMigrationTools, setEnableMigrationTools] = useState(false);
+	// The Migration and Import / Export screens need `manage_options`, so
+	// their switches and links are an administrator's (#1788). A user with
+	// only ThinkRank's Settings permission sees the state, not the controls.
+	const isAdmin = !!window.thinkrankAdmin?.isAdmin;
 	// Import / Export defaults ON — it is an opt-out, so the switch starts in
 	// the position a fresh install is actually in while settings load.
 	const [enableImportExport, setEnableImportExport] = useState(false);
@@ -628,7 +632,14 @@ const Settings = () => {
 	// state instead of tearing down per run also means switching tabs
 	// mid-request does not strand the loader.
 	useEffect(() => {
-		if (activeTab !== 'import-export' || exportCountsRequested.current) {
+		// The counts come from an administrator-only route. A delegated user
+		// only got its 403, again on every visit, and a warning sending them
+		// to a screen they cannot open (#1788).
+		if (
+			activeTab !== 'import-export' ||
+			!isAdmin ||
+			exportCountsRequested.current
+		) {
 			return;
 		}
 
@@ -659,7 +670,7 @@ const Settings = () => {
 					setIsLoadingExport(false);
 				}
 			});
-	}, [activeTab]);
+	}, [activeTab, isAdmin]);
 
 	// Model options per provider. Verified against vendor deprecation pages —
 	// keep retired ids out of this list entirely; a saved id that is no longer
@@ -3088,7 +3099,7 @@ const Settings = () => {
 									id="thinkrank-enable-import-export"
 									checked={enableImportExport}
 									onChange={handleToggleImportExport}
-									disabled={isSavingImportExport}
+									disabled={!isAdmin || isSavingImportExport}
 									label={__(
 										'Enable Import / Export',
 										'thinkrank'
@@ -3097,6 +3108,14 @@ const Settings = () => {
 								{isSavingImportExport && (
 									<span className="tr-text-xs tr-text-tertiary">
 										{__('Saving…', 'thinkrank')}
+									</span>
+								)}
+								{!isAdmin && (
+									<span className="tr-text-xs tr-text-tertiary">
+										{__(
+											'Only an administrator can change this.',
+											'thinkrank'
+										)}
 									</span>
 								)}
 							</div>
@@ -3141,6 +3160,12 @@ const Settings = () => {
 										);
 										const present =
 											item.countless || count > 0;
+										// Counts are only read for an
+										// administrator (#1788). Without them
+										// a zero is not a finding, so a
+										// counted row makes no claim.
+										const countsKnown =
+											null !== nativeExport;
 
 										return (
 											<li
@@ -3175,12 +3200,14 @@ const Settings = () => {
 														)}
 													</span>
 												) : (
-													<span className="tr-text-xs tr-font-medium tr-text-tertiary tr-shrink-0">
-														{__(
-															'Nothing yet',
-															'thinkrank'
-														)}
-													</span>
+													countsKnown && (
+														<span className="tr-text-xs tr-font-medium tr-text-tertiary tr-shrink-0">
+															{__(
+																'Nothing yet',
+																'thinkrank'
+															)}
+														</span>
+													)
 												)}
 											</li>
 										);
@@ -3191,7 +3218,7 @@ const Settings = () => {
 							{/* Anchor + SPA navigate, so middle-click and
 							    open-in-new-tab still behave. Hidden when off,
 							    since the page it points at is gone. */}
-							{enableImportExport ? (
+							{enableImportExport && isAdmin ? (
 								<div className="tr-mt-4 tr-pt-4 tr-border-t tr-border-secondary tr-flex tr-justify-end">
 									{/* A real navigation, not an SPA one. Both
 									    the submenu registration and the
@@ -3210,7 +3237,8 @@ const Settings = () => {
 										<IconArrowRight />
 									</a>
 								</div>
-							) : (
+							) : null}
+							{!enableImportExport && (
 								<p className="tr-mt-4 tr-pt-4 tr-border-t tr-border-secondary tr-mb-0 tr-text-sm tr-text-tertiary">
 									{__(
 										'Turned off the Import / Export screen is hidden. Nothing has been deleted; switch this on whenever you want to export or restore.',
@@ -3278,7 +3306,7 @@ const Settings = () => {
 									id="thinkrank-enable-migration"
 									checked={enableMigrationTools}
 									onChange={handleToggleMigrationTools}
-									disabled={isSavingMigration}
+									disabled={!isAdmin || isSavingMigration}
 									label={__(
 										'Enable Migration Tools',
 										'thinkrank'
@@ -3287,6 +3315,14 @@ const Settings = () => {
 								{isSavingMigration && (
 									<span className="tr-text-xs tr-text-tertiary">
 										{__('Saving…', 'thinkrank')}
+									</span>
+								)}
+								{!isAdmin && (
+									<span className="tr-text-xs tr-text-tertiary">
+										{__(
+											'Only an administrator can change this.',
+											'thinkrank'
+										)}
 									</span>
 								)}
 							</div>
@@ -3344,7 +3380,7 @@ const Settings = () => {
 							    screen (also reachable from the ThinkRank submenu
 							    after a reload). Anchor + SPA navigate so
 							    middle-click / open-in-new-tab still work. */}
-							{enableMigrationTools && (
+							{enableMigrationTools && isAdmin && (
 								<div className="tr-mt-4 tr-pt-4 tr-border-t tr-border-secondary tr-flex tr-justify-end">
 									{/* Full load, same reason as the Import /
 									    Export card above. */}

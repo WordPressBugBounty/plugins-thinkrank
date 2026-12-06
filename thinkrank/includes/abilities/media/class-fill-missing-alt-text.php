@@ -32,7 +32,7 @@ class Fill_Missing_Alt_Text extends Image_Alt_Ability_Base {
 	public function __construct() {
 		$this->id          = 'thinkrank/fill-missing-alt-text';
 		$this->label       = __( 'Fill Missing ThinkRank Image Alt Text', 'thinkrank' );
-		$this->description = __( 'Fill in missing alt text across the Media Library, in batches, from the site\'s alt text template or, with alt_source ai, by having the AI provider describe each image. AI costs one paid request per image and batches are capped at 10: ask the user before using it, and watch ai_budget in the result to stop before the daily limit. An image the AI cannot describe is left as it was and listed in failures, never filled from the template. Template filler is skipped and counted in skipped_low_quality. With dry_run true, only template values are previewed: nothing is written and no AI request is made. An explicit AI source cannot use dry_run. Returns how many images were updated plus remaining and next_offset; call again with that offset until done is true. Images that already have alt text are skipped unless overwrite is true. Call list-images with alt_status \'missing\' first to see how many need filling, and update-image-alt-text when you want to write one image yourself. Caches holding the old alt text are cleared where possible; check cache.warnings and pass on anything the user still has to clear by hand. With the AI source, caption and description (default: the saved media_ai_caption and media_ai_description) also write each image\'s caption and description from the same request, filling only empty ones unless overwrite is true; they are reported per image in changes, and undo from the activity log restores alt text only.', 'thinkrank' );
+		$this->description = __( 'Fill in missing alt text across the Media Library, in batches, from the site\'s alt text template or, with alt_source ai, by having the AI provider describe each image. AI costs one paid request per image and batches are capped at 10: ask the user before using it, and watch ai_budget in the result to stop before the daily limit. An image the AI cannot describe is left as it was and listed in failures, never filled from the template. When the AI provider rate-limits a request, the batch stops at that image, leaves it as it was and returns rate_limited: wait and continue from next_offset, or stop on a long-term quota. Template filler is skipped and counted in skipped_low_quality. With dry_run true, only template values are previewed: nothing is written and no AI request is made. An explicit AI source cannot use dry_run. Returns how many images were updated plus remaining and next_offset; call again with that offset until done is true. Images that already have alt text are skipped unless overwrite is true. Call list-images with alt_status \'missing\' first to see how many need filling, and update-image-alt-text when you want to write one image yourself. Caches holding the old alt text are cleared where possible; check cache.warnings and pass on anything the user still has to clear by hand. With the AI source, caption and description (default: the saved media_ai_caption and media_ai_description) also write each image\'s caption and description from the same request, filling only empty ones unless overwrite is true; they are reported per image in changes, and undo from the activity log restores alt text only.', 'thinkrank' );
 	}
 
 	/**
@@ -152,8 +152,8 @@ class Fill_Missing_Alt_Text extends Image_Alt_Ability_Base {
 							'after'  => [ 'type' => 'string' ],
 							'source' => [
 								'type'        => 'string',
-								'enum'        => [ 'ai', 'template' ],
-								'description' => __( 'Only on an AI batch: where this value came from. template means the AI provider could not describe the image and the template was used instead.', 'thinkrank' ),
+								'enum'        => [ 'ai', 'template', 'original', 'svg' ],
+								'description' => __( 'Only on an AI batch: where this value came from. template means the AI provider could not describe the image and the template was used instead. original means a cropped image copied the text of the image it was cropped from, and svg means an SVG used its own title; neither made an AI request.', 'thinkrank' ),
 							],
 							'caption'     => $this->field_change_property( __( 'Only when this image\'s caption was written: its caption before and after.', 'thinkrank' ) ),
 							'description' => $this->field_change_property( __( 'Only when this image\'s description was written: its description before and after.', 'thinkrank' ) ),
@@ -204,6 +204,19 @@ class Fill_Missing_Alt_Text extends Image_Alt_Ability_Base {
 				'ai_error'    => [
 					'type'        => 'string',
 					'description' => __( 'The first AI failure in this batch, such as an API error or refusal, or an empty string.', 'thinkrank' ),
+				],
+				'rate_limited' => [
+					'type'        => 'object',
+					'description' => __( 'Only when the AI provider refused a request with a rate limit (429). The batch stopped at that image and sent none of the rest; the image is left as it was and is not listed in failures, and next_offset points at it. When long_term is false, wait retry_after seconds and call again with next_offset. When long_term is true (a daily quota or a spent balance), stop and tell the user the run can continue after the provider resets the quota.', 'thinkrank' ),
+					'properties'  => [
+						'attachment_id' => [ 'type' => 'integer' ],
+						'retry_after'   => [
+							'type'        => 'integer',
+							'description' => __( 'Seconds the provider asked to wait, or 0 when it did not say.', 'thinkrank' ),
+						],
+						'long_term'     => [ 'type' => 'boolean' ],
+						'message'       => [ 'type' => 'string' ],
+					],
 				],
 			],
 		];

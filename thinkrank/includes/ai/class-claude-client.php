@@ -140,7 +140,99 @@ class Claude_Client {
             $body['output_config'] = ['effort' => $effort];
         }
 
-        return $this->make_request('messages', $body);
+        // A caller that needs one JSON object can pass its schema. Without it
+        // the model writes the JSON as plain text, and one unescaped quote in
+        // a long string (the content brief's HTML article) made the whole
+        // object unparseable (#1793). Structured outputs escape it at
+        // generation time.
+        $schema = $options['json_schema'] ?? null;
+        if (is_array($schema) && !empty($schema) && self::supports_structured_outputs((string) $options['model'])) {
+            $body['output_config']['format'] = ['type' => 'json_schema', 'schema' => $schema];
+        }
+
+        try {
+            return $this->make_request('messages', $body);
+        } catch (\Exception $e) {
+            // An account or model that refuses the format (structured outputs
+            // are not offered for every model in every organization) answers
+            // 400 naming it. The prompt still asks for JSON, so the request
+            // is worth one more try as text rather than a failure.
+            if (!isset($body['output_config']['format']) || !self::is_format_rejection($e->getMessage())) {
+                throw $e;
+            }
+
+            unset($body['output_config']['format']);
+            if (empty($body['output_config'])) {
+                unset($body['output_config']);
+            }
+
+            return $this->make_request('messages', $body);
+        }
+    }
+
+    /**
+     * Models that accept `output_config.format` (structured outputs).
+     *
+     * Prefixes, as EFFORT_MODELS lists them: Opus 4.6 and 4.7 and the Sonnet
+     * 4.x models are not on Anthropic's list, so they keep the text path.
+     *
+     * @since 2.26.0
+     * @var string[]
+     */
+    private const STRUCTURED_OUTPUT_MODELS = [
+        'claude-opus-4-1',
+        'claude-opus-4-5',
+        'claude-opus-4-8',
+        'claude-opus-5',
+        'claude-sonnet-5',
+        'claude-haiku-4-5',
+        'claude-haiku-5',
+        'claude-fable-5',
+        'claude-mythos-5',
+    ];
+
+    /**
+     * Whether a model accepts a JSON schema through `output_config.format`.
+     *
+     * @since 2.26.0
+     *
+     * @param string $model Model ID.
+     * @return bool
+     */
+    public static function supports_structured_outputs(string $model): bool {
+        foreach (self::STRUCTURED_OUTPUT_MODELS as $prefix) {
+            if (strpos($model, $prefix) === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a request error is the API refusing the output format.
+     *
+     * Only a 400 whose message names the format is; any other 400 (a bad
+     * model ID, a prompt over the context window) would fail again as text.
+     *
+     * @since 2.26.0
+     *
+     * @param string $message Exception message from make_request().
+     * @return bool
+     */
+    private static function is_format_rejection(string $message): bool {
+        if (0 !== strpos($message, 'Claude API error (400)')) {
+            return false;
+        }
+
+        $message = strtolower($message);
+        foreach (['output_config', 'json_schema', 'structured output', 'format'] as $needle) {
+            if (false !== strpos($message, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

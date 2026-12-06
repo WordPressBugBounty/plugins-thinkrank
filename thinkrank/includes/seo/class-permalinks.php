@@ -83,6 +83,23 @@ class Permalinks {
     private const CATEGORY_REDIRECT_VAR = 'thinkrank_category_redirect';
 
     /**
+     * Option holding "rebuild the rewrite rules on the next request" (#1805).
+     */
+    private const REBUILD_OPTION = 'thinkrank_permalinks_rebuild_pending';
+
+    /**
+     * Query variables other SEO plugins answer their old category base
+     * through, which ThinkRank migrates from. A stored rule still sending
+     * `/category/...` to one of them once that plugin is no longer loaded
+     * matches ahead of everything else and resolves to the home page (#1805).
+     * Each is only read as stale while nothing registers it.
+     */
+    private const SOURCE_CATEGORY_REDIRECT_VARS = [
+        'rank_math_category_redirect', // Rank Math
+        'category_redirect',           // Slim SEO
+    ];
+
+    /**
      * Query vars that mean a rewrite rule already resolved the request to a
      * product, taxonomy, author, date or search.
      */
@@ -182,6 +199,12 @@ class Permalinks {
         // too: rebuild the rules then as well.
         add_action('add_option_' . self::OPTION, [self::class, 'forget_and_flush']);
         add_action('update_option_' . self::OPTION, [self::class, 'forget_and_flush']);
+
+        // A plugin's rewrite rules outlive it in the stored table until the
+        // next rebuild, and the rebuild cannot run in the request that
+        // deactivates it: its filters are still attached there (#1805).
+        add_action('deactivated_plugin', [self::class, 'flag_rules_rebuild']);
+        add_action('init', [self::class, 'maybe_rebuild_rules'], 99);
 
         foreach (['created', 'edited', 'delete'] as $event) {
             add_action("{$event}_product_cat", [$this, 'flush_when_product_categories_matter']);
@@ -373,6 +396,98 @@ class Permalinks {
             self::$held_term_paths = null;
             flush_rewrite_rules(false);
         });
+    }
+
+    /**
+     * Ask for the rewrite rules to be rebuilt on the next request.
+     *
+     * `deactivated_plugin` fires inside the request that deactivated the
+     * plugin, with its rewrite filters still attached, so a rebuild there
+     * writes its rules straight back. The same reason
+     * Site_Identity_Manager::flag_robots_txt_resync() waits a request.
+     *
+     * @since 2.26.0
+     *
+     * @return void
+     */
+    public static function flag_rules_rebuild(): void {
+        update_option(self::REBUILD_OPTION, 1, false);
+    }
+
+    /**
+     * Rebuild the rewrite rules when a plugin was deactivated or a migration
+     * source left its category rule behind (#1805).
+     *
+     * After a Rank Math migration the stored table could keep
+     * `category/(.+)$ => index.php?rank_math_category_redirect=...` once Rank
+     * Math was gone. Nothing registers that variable any more, so the rule
+     * matched the old category URL first and WordPress served, or redirected
+     * to, the home page instead of ThinkRank's 301 to the base-free URL. The
+     * flag covers a deactivation from now on; the stored-rule check heals a
+     * site that already has the rule. A flush rebuilds the table from what
+     * this request registered, so the check settles instead of flushing on
+     * every request. Pages a cache kept with the bad answer are purged when a
+     * base switch is on.
+     *
+     * @since 2.26.0
+     *
+     * @return void
+     */
+    public static function maybe_rebuild_rules(): void {
+        $pending = (bool) get_option(self::REBUILD_OPTION, false);
+
+        if (!$pending && !self::stored_rules_hold_stale_source_rule()) {
+            return;
+        }
+
+        if ($pending) {
+            delete_option(self::REBUILD_OPTION);
+        }
+
+        self::$product_category_paths = null;
+        self::$held_term_paths = null;
+        self::$one_segment_rules = null;
+        self::$reserved_rules = null;
+        flush_rewrite_rules(false);
+
+        if (in_array(true, self::settings(), true)) {
+            self::purge_changed_urls();
+        }
+    }
+
+    /**
+     * Whether the stored rewrite table sends a URL to a migration source's
+     * category redirect variable that nothing registers.
+     *
+     * @since 2.26.0
+     *
+     * @return bool
+     */
+    public static function stored_rules_hold_stale_source_rule(): bool {
+        $rules = get_option('rewrite_rules');
+        if (!is_array($rules) || empty($rules)) {
+            return false;
+        }
+
+        global $wp;
+        $public = isset($wp) && is_object($wp) && isset($wp->public_query_vars) ? (array) $wp->public_query_vars : [];
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's filter, read for the variables registered on it.
+        $registered = (array) apply_filters('query_vars', $public);
+
+        $stale = array_diff(self::SOURCE_CATEGORY_REDIRECT_VARS, $registered);
+        if (empty($stale)) {
+            return false;
+        }
+
+        foreach ($rules as $query) {
+            foreach ($stale as $var) {
+                if (1 === preg_match('/[?&]' . preg_quote($var, '/') . '=/', (string) $query)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

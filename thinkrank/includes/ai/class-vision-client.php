@@ -53,6 +53,14 @@ class Vision_Client {
     private const PREFERRED_SIZES = ['medium_large', 'large', 'medium'];
 
     /**
+     * Image types every supported provider reads.
+     *
+     * @since 2.24.1
+     * @var string[]
+     */
+    public const SUPPORTED_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+    /**
      * Fields describe_attachment_fields() can write besides alt text.
      *
      * The caption is the attachment's `post_excerpt`, which themes and
@@ -372,9 +380,6 @@ class Vision_Client {
             }
 
             $image = $this->read_image($attachment_id);
-            if (null === $image) {
-                throw new \Exception(esc_html__('The image file could not be read, or is larger than the provider allows.', 'thinkrank'));
-            }
 
             $this->request_model = trim((string) $this->settings->get('openai_compatible_model', ''));
 
@@ -402,11 +407,8 @@ class Vision_Client {
         }
 
         $image = $this->read_image($attachment_id);
-        if (null === $image) {
-            throw new \Exception(esc_html__('The image file could not be read, or is larger than the provider allows.', 'thinkrank'));
-        }
 
-        $model               = (string) $this->settings->get('ai_vision_model', $models[$provider]);
+        $model               = $this->model_for($provider);
         $this->request_model = $model;
 
         switch ($provider) {
@@ -417,6 +419,57 @@ class Vision_Client {
             default:
                 return $this->call_gemini($api_key, $model, $prompt, $image);
         }
+    }
+
+    /**
+     * The model image requests go to with the saved provider, or '' when the
+     * provider cannot describe images.
+     *
+     * Shown on the Image SEO tab, so the user can see which model, and whose
+     * quota, a fill will spend (#1627).
+     *
+     * @since 2.24.1
+     *
+     * @return string
+     */
+    public function image_model(): string {
+        $provider = (string) $this->settings->get('ai_provider', Settings::AI_PROVIDER_NONE);
+
+        if ('openai_compatible' === $provider) {
+            return trim((string) $this->settings->get('openai_compatible_model', ''));
+        }
+
+        return isset(self::capable_providers()[$provider]) ? $this->model_for($provider) : '';
+    }
+
+    /**
+     * Model for an image request to a hosted provider.
+     *
+     * `ai_vision_model` wins when set. Otherwise Gemini uses the model chosen
+     * in Settings → AI Provider: every Gemini model reads images, and sending
+     * them to the vision default instead spent another model's quota without
+     * the user knowing (#1627). OpenAI and Anthropic keep their vision
+     * default, since a text model chosen there may not read images.
+     *
+     * @since 2.24.1
+     *
+     * @param string $provider Provider slug, one of capable_providers().
+     * @return string
+     */
+    private function model_for(string $provider): string {
+        $chosen = trim((string) $this->settings->get('ai_vision_model', ''));
+        if ('' !== $chosen) {
+            return $chosen;
+        }
+
+        if ('gemini' === $provider) {
+            $text_model = trim((string) $this->settings->get('gemini_model', ''));
+            if ('' !== $text_model) {
+                return $text_model;
+            }
+        }
+
+        return self::capable_providers()[$provider];
     }
 
     /**
@@ -594,37 +647,82 @@ class Vision_Client {
     /**
      * Load an attachment as base64, preferring a scaled size.
      *
+     * Each reason it cannot has its own message: one message for a missing
+     * file, an oversized one and an SVG left the user no way to tell them
+     * apart. The format is checked before the file is read, and the MIME type
+     * sent is that of the file actually read, so a WebP sub-size of a JPEG is
+     * no longer labelled image/jpeg (#1627).
+     *
+     * @since 2.24.1 Throws instead of returning null.
+     *
      * @param int $attachment_id Attachment ID.
-     * @return array{data: string, mime: string}|null
+     * @return array{data: string, mime: string}
+     * @throws \Exception When the format is unsupported, or the file is missing or too large.
      */
-    private function read_image(int $attachment_id): ?array {
+    private function read_image(int $attachment_id): array {
         $path = $this->resolve_path($attachment_id);
-        if (null === $path) {
-            return null;
+
+        $mime = null === $path ? (string) get_post_mime_type($attachment_id) : $this->file_mime($path, $attachment_id);
+        if ('' !== $mime && !in_array($mime, self::SUPPORTED_MIMES, true)) {
+            throw new \Exception(sprintf(
+                /* translators: %s: the image's file type, such as image/svg+xml. */
+                esc_html__('The AI provider cannot read this image format (%s). Write its alt text by hand.', 'thinkrank'),
+                esc_html($mime)
+            ));
         }
 
-        if (!is_readable($path)) {
-            return null;
+        if (null === $path || !is_readable($path)) {
+            throw new \Exception(esc_html__('The image file is missing from the uploads folder, so the AI provider has nothing to read.', 'thinkrank'));
         }
 
         $bytes = filesize($path);
         if (false === $bytes || $bytes > self::MAX_IMAGE_BYTES) {
-            return null;
+            throw new \Exception(esc_html__('The image is larger than the AI provider allows, and WordPress has no smaller size of it to send.', 'thinkrank'));
         }
 
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- reading a local upload, not a remote fetch.
         $contents = file_get_contents($path);
         if (false === $contents || '' === $contents) {
-            return null;
+            throw new \Exception(esc_html__('The image file could not be read.', 'thinkrank'));
         }
 
-        $mime = (string) get_post_mime_type($attachment_id);
-        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)) {
-            return null;
+        if (!in_array($mime, self::SUPPORTED_MIMES, true)) {
+            throw new \Exception(esc_html__('The image file type could not be told from the file, so it was not sent.', 'thinkrank'));
         }
 
         // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- the multimodal request bodies of OpenAI, Anthropic and Gemini all carry image bytes as base64.
         return ['data' => base64_encode($contents), 'mime' => $mime];
+    }
+
+    /**
+     * MIME type of the file that will be sent.
+     *
+     * Read from the bytes first, then the file extension. The attachment's
+     * own type is used only for the original file, since a sub-size can be
+     * saved in another format (core `image_editor_output_format`).
+     *
+     * @since 2.24.1
+     *
+     * @param string $path          File to send.
+     * @param int    $attachment_id Attachment it belongs to.
+     * @return string MIME type, or '' when unknown.
+     */
+    private function file_mime(string $path, int $attachment_id): string {
+        if (function_exists('wp_get_image_mime') && is_readable($path)) {
+            $mime = wp_get_image_mime($path);
+            if (is_string($mime) && '' !== $mime) {
+                return $mime;
+            }
+        }
+
+        if (function_exists('wp_check_filetype')) {
+            $type = wp_check_filetype(wp_basename($path));
+            if (!empty($type['type'])) {
+                return (string) $type['type'];
+            }
+        }
+
+        return get_attached_file($attachment_id) === $path ? (string) get_post_mime_type($attachment_id) : '';
     }
 
     /**
@@ -839,15 +937,10 @@ class Vision_Client {
      * @param bool   $guarded Whether this is a user-named endpoint, which has its
      *                        destination resolved, pinned and its body capped.
      * @return array Decoded response.
+     * @throws Rate_Limit_Exception On a 429 that outlasted the retry.
      * @throws \Exception On transport or API error.
      */
     private function post(string $url, array $headers, array $body, bool $guarded = false): array {
-        // The user's daily ceiling and kill switch are enforced here, at the
-        // one place every outbound vision call passes through, so no feature
-        // path can bypass them by forgetting to ask first (#448).
-        Spend_Guard::guard();
-        Spend_Guard::record();
-
         $args = [
             // Vision calls carry a payload and think for a moment; the 30s
             // default is too tight for a large image on a slow link. A local
@@ -861,29 +954,83 @@ class Vision_Client {
             'redirection' => 0,
         ];
 
-        $response = $guarded
-            ? Endpoint_URL_Validator::guarded_request($url, $args + ['method' => 'POST'])
-            : wp_remote_post($url, $args);
+        // A 429 is retried once, after the delay the provider asked for, when
+        // that delay is short enough to wait inside this request. A longer
+        // delay, or a daily quota, is handed back as a Rate_Limit_Exception so
+        // the batch can stop at this image instead of sending the rest to be
+        // refused too (#1627).
+        $attempts = $this->rate_limit_attempts();
 
-        if (is_wp_error($response)) {
-            throw new \Exception(esc_html($response->get_error_message()));
+        for ($attempt = 1; ; $attempt++) {
+            // The user's daily ceiling and kill switch are enforced here, at
+            // the one place every outbound vision call passes through, so no
+            // feature path can bypass them by forgetting to ask first (#448).
+            // A retry is a request too, so it is counted again.
+            Spend_Guard::guard();
+            Spend_Guard::record();
+
+            $response = $guarded
+                ? Endpoint_URL_Validator::guarded_request($url, $args + ['method' => 'POST'])
+                : wp_remote_post($url, $args);
+
+            if (is_wp_error($response)) {
+                throw new \Exception(esc_html($response->get_error_message()));
+            }
+
+            $status = (int) wp_remote_retrieve_response_code($response);
+            $raw    = wp_remote_retrieve_body($response);
+            $data   = json_decode($raw, true);
+
+            if (429 === $status) {
+                $retry_after = Rate_Limit::retry_after($response, $data);
+                $long_term   = Rate_Limit::is_long_term($data);
+
+                if (!$long_term && $attempt < $attempts && $retry_after <= Rate_Limit::MAX_WAIT) {
+                    Rate_Limit::wait($retry_after > 0 ? $retry_after : 2);
+                    continue;
+                }
+
+                $message = is_array($data) ? ($data['error']['message'] ?? ($data['error']['status'] ?? '')) : '';
+                $format  = $long_term
+                    /* translators: %s: the AI provider's own message. */
+                    ? __('Quota used up at the AI provider (429): %s', 'thinkrank')
+                    /* translators: %s: the AI provider's own message. */
+                    : __('Rate limit reached at the AI provider (429): %s', 'thinkrank');
+                throw new Rate_Limit_Exception(
+                    esc_html(sprintf($format, '' !== (string) $message ? (string) $message : __('Too many requests.', 'thinkrank'))),
+                    $retry_after,
+                    $long_term
+                );
+            }
+
+            if ($status >= 400) {
+                $message = $data['error']['message'] ?? ($data['error']['status'] ?? 'Unknown API error');
+                throw new \Exception(esc_html(sprintf('Vision API error (%d): %s', $status, (string) $message)));
+            }
+
+            $data = is_array($data) ? $data : [];
+
+            // The provider answered, so the request is billed: ask() logs it.
+            $this->reply_tokens = self::tokens_used($data);
+
+            return $data;
+        }
+    }
+
+    /**
+     * Requests one vision call may make on a 429: the first, plus one retry
+     * when retries are on.
+     *
+     * @since 2.24.1
+     *
+     * @return int 1 or 2.
+     */
+    private function rate_limit_attempts(): int {
+        if (!(bool) $this->settings->get('retry_failed_requests', true)) {
+            return 1;
         }
 
-        $status = (int) wp_remote_retrieve_response_code($response);
-        $raw    = wp_remote_retrieve_body($response);
-        $data   = json_decode($raw, true);
-
-        if ($status >= 400) {
-            $message = $data['error']['message'] ?? ($data['error']['status'] ?? 'Unknown API error');
-            throw new \Exception(esc_html(sprintf('Vision API error (%d): %s', $status, (string) $message)));
-        }
-
-        $data = is_array($data) ? $data : [];
-
-        // The provider answered, so the request is billed: ask() logs it.
-        $this->reply_tokens = self::tokens_used($data);
-
-        return $data;
+        return (int) $this->settings->get('retry_attempts', 3) > 0 ? 2 : 1;
     }
 
     /**

@@ -4069,11 +4069,36 @@ class SEO_Manager {
             $site_wide_schemas = $this->schema_manager->get_deployed_schemas('site', null);
 
             if (!empty($site_wide_schemas)) {
+                // On a site that represents a person, a deployed site-wide
+                // Person IS the site entity. Added as an ordinary supporting
+                // node it reached the graph as #person but was never marked
+                // as the site's, so Article kept its inline Organization
+                // publisher; only the Site Identity fallback below, skipped
+                // once the Person is deployed, did that marking (#1792).
+                $site_person_pending = self::represents_person($this->site_identity_settings());
+
                 foreach ($site_wide_schemas as $schema_type => $schema_info) {
-                    Schema_Graph::instance()->add_supporting(
-                        self::claim_site_organization($schema_info['data'], (string) $schema_type),
-                        (string) $schema_type
-                    );
+                    /**
+                     * A deployed site-wide node on its way to the page.
+                     *
+                     * The node is a snapshot from Deploy time, so its free text
+                     * is in the default language. The multilingual integration
+                     * swaps the translated Organization description in here
+                     * (#1608).
+                     *
+                     * @param array  $node        Deployed schema node.
+                     * @param string $schema_type Schema type the row is stored under.
+                     */
+                    $node = apply_filters('thinkrank_deployed_site_schema', $schema_info['data'], (string) $schema_type);
+                    $node = self::claim_site_organization(is_array($node) ? $node : $schema_info['data'], (string) $schema_type);
+
+                    if ($site_person_pending && self::is_person_node($node, (string) $schema_type)) {
+                        Schema_Graph::instance()->add_site_person($node);
+                        $site_person_pending = false;
+                        continue;
+                    }
+
+                    Schema_Graph::instance()->add_supporting($node, (string) $schema_type);
                 }
                 $has_site_entity_output = self::schemas_include_site_entity($site_wide_schemas);
                 $has_website_schema = isset($site_wide_schemas['WebSite']);
@@ -4245,7 +4270,7 @@ class SEO_Manager {
      * @return array|null Schema data, or null without a name to publish.
      */
     private function generate_site_person_schema(array $settings): ?array {
-        $schema_settings = $this->schema_manager ? $this->schema_manager->get_settings('site', null) : [];
+        $schema_settings = $this->schema_settings();
 
         $name = \ThinkRank\Core\Seo_Text::normalize_schema_name((string) $this->first_non_empty(
             $schema_settings['person_name'] ?? null,
@@ -4348,6 +4373,26 @@ class SEO_Manager {
     }
 
     /**
+     * Whether a deployed site-wide node is a Person.
+     *
+     * The row's schema type and the node's own @type are both read, as
+     * schemas_include_site_entity() reads them.
+     *
+     * @since 2.26.0
+     *
+     * @param array  $node        Deployed node.
+     * @param string $schema_type The row's schema type.
+     * @return bool
+     */
+    private static function is_person_node(array $node, string $schema_type): bool {
+        if (empty($node)) {
+            return false;
+        }
+
+        return 'Person' === $schema_type || in_array('Person', (array) ($node['@type'] ?? []), true);
+    }
+
+    /**
      * Whether deployed schemas already describe the site's own entity.
      *
      * The entity is what the Site Identity Organization fallback stands in
@@ -4433,7 +4478,7 @@ class SEO_Manager {
         // Absent means not configured, which stays enabled. The switch and the
         // custom search URL go through the same helper the deployed WebSite
         // uses, so the two paths cannot drift apart again (#1009).
-        $schema_settings = $this->schema_manager ? $this->schema_manager->get_settings('site', null) : [];
+        $schema_settings = $this->schema_settings();
 
         $search_action = \ThinkRank\SEO\Schema_Builder::website_search_action($schema_settings);
         if (null !== $search_action) {
@@ -4453,10 +4498,7 @@ class SEO_Manager {
      */
     private function generate_organization_schema(array $settings): ?array {
         // PRIORITY 1: Get Schema Manager organization settings
-        $schema_settings = [];
-        if ($this->schema_manager) {
-            $schema_settings = $this->schema_manager->get_settings('site', null);
-        }
+        $schema_settings = $this->schema_settings();
 
         // Determine organization values (Schema Manager > Site Identity > WordPress default).
         // Use first_non_empty() rather than ??: these settings keys are always present
@@ -4697,7 +4739,7 @@ class SEO_Manager {
         // emitting the node anyway (#688). Absent means not configured, which
         // stays enabled.
         if ($this->schema_manager) {
-            $schema_settings = $this->schema_manager->get_settings('site', null);
+            $schema_settings = $this->schema_settings();
 
             if (array_key_exists('enable_breadcrumbs_schema', $schema_settings)
                 && empty($schema_settings['enable_breadcrumbs_schema'])) {
@@ -5647,6 +5689,29 @@ class SEO_Manager {
      * @param array $settings Breadcrumb settings
      * @return array Breadcrumb items
      */
+    /**
+     * Site-wide schema settings as the front end publishes them.
+     *
+     * The one way this class reads the Schema Manager settings, so the
+     * free-text values follow the language on a multilingual site (#1608), the
+     * same way Site Identity's do through site_identity_settings(). Never
+     * cached: the settings cache key carries no language.
+     *
+     * @return array<string,mixed> Settings, with free-text values translated.
+     */
+    private function schema_settings(): array {
+        $settings = $this->schema_manager
+            ? $this->schema_manager->get_settings('site', null)
+            : [];
+
+        /**
+         * Site-wide schema settings on their way to the front end.
+         *
+         * @param array<string,mixed> $settings Resolved schema settings.
+         */
+        return (array) apply_filters('thinkrank_schema_settings', $settings);
+    }
+
     /**
      * Site Identity settings as the front end should render them.
      *

@@ -84,6 +84,7 @@ class Settings_Manager {
                 'gemini_model',
                 'openrouter_api_key',
                 'openrouter_model',
+                'ai_vision_model',
                 'openai_compatible_base_url',
                 'openai_compatible_api_key',
                 'openai_compatible_model',

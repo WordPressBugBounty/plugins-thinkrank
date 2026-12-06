@@ -312,7 +312,29 @@ class Content_Type_Matrix_Endpoint extends WP_REST_Controller {
             $payload['exclude_' . $descriptor['object']] = !$included;
         }
 
-        return $this->sitemap()->save_settings('site', null, $payload);
+        // An index-mode site publishes the children its saved list names, and
+        // regeneration keeps that list, so the flag alone changed nothing the
+        // index served (#1791). Save the list with the object's child added or
+        // removed, in the same write as the flag.
+        $children = $this->sitemap()->reconcile_child_for_object(
+            array_merge($this->sitemap()->get_settings('site'), $payload),
+            (string) $descriptor['group'],
+            (string) $descriptor['object']
+        );
+        if (null !== $children) {
+            $payload['sitemap_urls'] = $children;
+        }
+
+        if (!$this->sitemap()->save_settings('site', null, $payload)) {
+            return false;
+        }
+
+        // The published files still list the old set until something rebuilds
+        // them, and nothing else hears this save. Same debounced rebuild the
+        // Sitemap screen and the `update-sitemap-settings` ability queue.
+        $this->sitemap()->schedule_regeneration();
+
+        return true;
     }
 
     /**

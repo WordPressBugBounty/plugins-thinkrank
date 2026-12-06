@@ -82,8 +82,12 @@ class Word_Count_Index {
      * Thai, Lao, Khmer, Myanmar, Chinese or Japanese is no longer one "word"
      * per space-separated phrase on a site whose locale counts words (#1619),
      * and every version 5 entry is recounted once.
+     *
+     * Version 7 reads JetEngine text fields into the resolved content (#1596),
+     * so a post whose copy lives in JetEngine fields had been counted without
+     * it, and every version 6 entry is recounted once.
      */
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     /**
      * Short codes for the counting unit, as stored in an entry.
@@ -144,6 +148,13 @@ class Word_Count_Index {
      * @var string[]|null
      */
     private static $watched_meta = null;
+
+    /**
+     * Memo for {@see is_jet_engine_meta()}: field names by post type.
+     *
+     * @var array<string,array<string,bool>>
+     */
+    private static $jet_engine_names = [];
 
     /**
      * Memo for {@see unit()} when it has to switch locale to answer: site
@@ -222,7 +233,10 @@ class Word_Count_Index {
      * @return void
      */
     public static function on_meta_change($meta_id, $object_id, $meta_key, $meta_value = null): void {
-        if (in_array($meta_key, self::watched_meta(), true) || self::is_acf_meta($object_id, $meta_key, $meta_value)) {
+        if (in_array($meta_key, self::watched_meta(), true)
+            || self::is_acf_meta($object_id, $meta_key, $meta_value)
+            || self::is_jet_engine_meta($object_id, $meta_key)
+        ) {
             self::mark_post_stale($object_id);
         }
     }
@@ -270,6 +284,57 @@ class Word_Count_Index {
         }
 
         return self::is_acf_field_key(get_post_meta((int) $object_id, '_' . $meta_key, true));
+    }
+
+    /**
+     * Whether a post meta write is a JetEngine field the resolver reads.
+     *
+     * {@see Builder_Content::resolve()} reads JetEngine text fields into the
+     * count (#1596), and JetEngine writes them as plain post meta named after
+     * the field, so a field saved without the post (an import, a REST meta
+     * write) must retire the count too. Only top-level names are stored, so a
+     * repeater is caught by its own name.
+     *
+     * Only asked while JetEngine is loaded. The field names are memoised per
+     * post type, because this runs on every post meta write.
+     *
+     * @param int|mixed $object_id Post ID.
+     * @param mixed     $meta_key  Meta key.
+     * @return bool
+     */
+    private static function is_jet_engine_meta($object_id, $meta_key): bool {
+        if (!function_exists('jet_engine') || !is_string($meta_key) || '' === $meta_key || self::META_KEY === $meta_key) {
+            return false;
+        }
+
+        $post_type = (string) get_post_type((int) $object_id);
+
+        if ('' === $post_type) {
+            return false;
+        }
+
+        if (!isset(self::$jet_engine_names[$post_type])) {
+            $names = [];
+
+            foreach (Builder_Content::jet_engine_fields($post_type) as $field) {
+                if (isset($field['name']) && '' !== (string) $field['name']) {
+                    $names[(string) $field['name']] = true;
+                }
+            }
+
+            self::$jet_engine_names[$post_type] = $names;
+        }
+
+        return isset(self::$jet_engine_names[$post_type][$meta_key]);
+    }
+
+    /**
+     * Forget the memoised JetEngine field names.
+     *
+     * @return void
+     */
+    public static function flush_jet_engine_names(): void {
+        self::$jet_engine_names = [];
     }
 
     /**

@@ -386,6 +386,10 @@ class Content_Brief_Generator {
                 // The brief is one JSON object. Only a compatible endpoint
                 // with JSON mode on reads this; every other client ignores it.
                 'json_object' => true,
+                // The same object as a schema, for a client that can hold its
+                // answer to one (Claude's structured outputs): the HTML in
+                // content_body then cannot break the JSON (#1793).
+                'json_schema' => \ThinkRank\AI\Prompts\Content_Brief_Prompts::brief_json_schema(),
             ];
             if ('' !== $reasoning_effort) {
                 $completion_options['reasoning_effort'] = $reasoning_effort;
@@ -449,8 +453,20 @@ class Content_Brief_Generator {
             // Extract token usage for analytics tracking
             $tokens_used = $this->extract_token_usage($ai_response);
 
-            // Parse and structure the response
-            $brief_data = $this->parse_ai_response($ai_text, $params);
+            // Parse and structure the response. An answer that is not a JSON
+            // object used to be saved as a brief titled "Error: Unable to parse
+            // AI response", with an empty body, and reported as generated
+            // (#1793). The tokens are spent and the text is the only copy, so
+            // it is still logged with the usage; then the generation fails.
+            $json_data = $this->parse_json_response($ai_text);
+
+            if (null === $json_data) {
+                $this->log_ai_usage(get_current_user_id(), 'Content Brief', $tokens_used, null, $ai_text, $this->extract_model_from_response($ai_response));
+
+                throw new \Exception('The AI returned a brief that could not be read as JSON, so nothing was saved. Please try again.');
+            }
+
+            $brief_data = $this->structure_json_data($json_data, $params);
 
             // Extract actual model from response before using it
             $actual_model = $this->extract_model_from_response($ai_response);
@@ -668,24 +684,6 @@ class Content_Brief_Generator {
     }
 
     /**
-     * Parse AI response into structured data
-     *
-     * @param string $ai_response Raw AI response
-     * @param array $original_params Original generation parameters
-     * @return array Structured brief data
-     */
-    private function parse_ai_response(string $ai_response, array $original_params): array {
-        $json_data = $this->parse_json_response($ai_response);
-
-        if (null === $json_data) {
-            // JSON parsing failed - return error structure
-            return $this->create_parsing_error_response($ai_response, $original_params);
-        }
-
-        return $this->structure_json_data($json_data, $original_params);
-    }
-
-    /**
      * Parse JSON response from AI
      *
      * @param string $ai_response Raw AI response
@@ -875,60 +873,6 @@ class Content_Brief_Generator {
             },
             $html
         );
-    }
-
-    /**
-     * Create error response when JSON parsing fails
-     *
-     * @param string $ai_response Raw AI response
-     * @param array $original_params Original generation parameters
-     * @return array Error response structure
-     */
-    private function create_parsing_error_response(string $ai_response, array $original_params): array {
-        return [
-            'title' => ['Error: Unable to parse AI response'],
-            'meta_description' => 'AI response could not be parsed as valid JSON.',
-            'meta_descriptions' => ['AI response could not be parsed as valid JSON.'],
-            'url_slugs' => ['error-parsing-response'],
-            'outline' => [],
-            'seo_recommendations' => [
-                'title_suggestions' => ['Error: Unable to parse AI response'],
-                'meta_description' => 'AI response could not be parsed as valid JSON.',
-                'meta_descriptions' => ['AI response could not be parsed as valid JSON.'],
-                'url_slugs' => ['error-parsing-response'],
-                'focus_keyword_analysis' => [
-                    'primary_placement' => [],
-                    'secondary_integration' => [],
-                    'density_guidelines' => []
-                ],
-                'internal_links' => [],
-                'related_keywords' => [],
-                'long_tail_keywords' => []
-            ],
-            'social_media' => [
-                'open_graph' => ['title' => 'Error', 'description' => 'Parsing failed'],
-                'twitter_card' => ['title' => 'Error', 'description' => 'Parsing failed']
-            ],
-            'schema_markup' => [
-                'recommended_types' => [],
-                'key_properties' => [],
-                'faq_questions' => []
-            ],
-            'visual_content' => [
-                'image_recommendations' => [],
-                'alt_text_suggestions' => [],
-                'infographic_opportunities' => []
-            ],
-            'competitor_gaps' => [],
-            'call_to_actions' => [],
-            'writing_guidelines' => [],
-            'content_body' => '',
-            'estimated_word_count' => $this->get_word_count_estimate($original_params['content_length'] ?? 'medium'),
-            'raw_response' => $ai_response, // Store raw response in error case
-            'generation_params' => $original_params,
-            'parsing_status' => 'failed',
-            'created_at' => current_time('mysql')
-        ];
     }
 
     /**

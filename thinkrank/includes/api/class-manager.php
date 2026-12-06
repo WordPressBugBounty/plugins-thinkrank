@@ -206,6 +206,11 @@ class Manager {
                     'type' => 'string',
                     'sanitize_callback' => 'sanitize_text_field',
                 ],
+                // Model for image requests; empty follows the provider (#1627).
+                'ai_vision_model' => [
+                    'type' => 'string',
+                    'sanitize_callback' => 'sanitize_text_field',
+                ],
                 // OpenAI-compatible endpoint (#721). The URL is not run through
                 // esc_url_raw here: Settings::sanitize_setting() validates it
                 // (scheme, SSRF guard) and save_settings() reports the reason
@@ -1084,6 +1089,7 @@ class Manager {
             'gemini_model' => $settings_instance->get('gemini_model', \ThinkRank\Core\Settings::DEFAULT_GEMINI_MODEL),
             'openrouter_api_key' => $settings_instance->get('openrouter_api_key', ''),
             'openrouter_model' => $settings_instance->get('openrouter_model', \ThinkRank\Core\Settings::DEFAULT_OPENROUTER_MODEL),
+            'ai_vision_model' => (string) $settings_instance->get('ai_vision_model', ''),
             'openai_compatible_base_url' => $settings_instance->get('openai_compatible_base_url', ''),
             'openai_compatible_api_key' => $settings_instance->get('openai_compatible_api_key', ''),
             'openai_compatible_model' => $settings_instance->get('openai_compatible_model', ''),
@@ -1258,6 +1264,26 @@ class Manager {
             ], 403);
         }
 
+        // Each of these switches adds or removes a screen that only an
+        // administrator can open (the Migration and Import / Export pages and
+        // their REST routes all require `manage_options`). A delegated user
+        // could flip them, then follow a link to an access-denied page, and
+        // could take the Migration menu away from the administrators who can
+        // use it (#1788). Same rule as the MCP switch: only an actual change
+        // needs the capability, so an echoed value still saves.
+        foreach (['enable_migration_tools', 'enable_import_export'] as $admin_switch) {
+            if (isset($params[$admin_switch])
+                && rest_sanitize_boolean($params[$admin_switch]) !== (bool) $settings->get($admin_switch, false)
+                && !current_user_can('manage_options')
+            ) {
+                return new \WP_REST_Response([
+                    'success' => false,
+                    'message' => __('Only an administrator can turn this tool on or off.', 'thinkrank'),
+                    'field' => $admin_switch,
+                ], 403);
+            }
+        }
+
         // A refused endpoint URL has to say why. Settings::sanitize_setting()
         // stores '' for one that fails validation — right, since an unvalidated
         // URL must never become a URL we fetch — but silent, so the user would
@@ -1288,6 +1314,7 @@ class Manager {
             'gemini_model' => 'gemini_model',
             'openrouter_api_key' => 'openrouter_api_key',
             'openrouter_model' => 'openrouter_model',
+            'ai_vision_model' => 'ai_vision_model',
             'openai_compatible_base_url' => 'openai_compatible_base_url',
             'openai_compatible_api_key' => 'openai_compatible_api_key',
             'openai_compatible_model' => 'openai_compatible_model',

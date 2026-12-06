@@ -29,6 +29,25 @@ import useAutosaveSettings from '../../hooks/useAutosaveSettings';
 import logger from '../../../shared/utils/logger';
 import { collectCacheWarnings } from '../../utils/cacheWarnings';
 
+/**
+ * Longest wait for a short-term AI rate limit before the run continues, in
+ * seconds. A longer one is treated as a quota and the run stops (#1627).
+ */
+const RATE_LIMIT_MAX_WAIT = 120;
+
+/**
+ * Waits in a row, with no image described in between, before the run gives up.
+ */
+const RATE_LIMIT_MAX_STALLS = 3;
+
+/**
+ * Resolve after the given number of milliseconds.
+ *
+ * @param {number} ms Milliseconds.
+ * @return {Promise<void>} Resolves after the delay.
+ */
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const separatorMap = {
 	pipe: '|',
 	dash: '-',
@@ -219,6 +238,9 @@ const ImageSEOTab = () => {
 		let captionsWritten = 0;
 		let descriptionsWritten = 0;
 		let completed = false;
+		// The AI provider's rate limit stopped the run (#1627).
+		let rateLimitStop = null;
+		let stalls = 0;
 		// Pages left serving the old alt text, gathered from every batch and
 		// shown once at the end so a stale cache never reads as success (#926).
 		let cacheWarnings = [];
@@ -246,6 +268,7 @@ const ImageSEOTab = () => {
 				if (!aiError && res.ai_error) {
 					aiError = res.ai_error;
 				}
+				const progressed = res.next_offset > offset;
 				offset = res.next_offset;
 				if (res.total > 0) {
 					setFillProgress(
@@ -256,6 +279,56 @@ const ImageSEOTab = () => {
 					completed = true;
 					break;
 				}
+
+				// The provider refused a request: the batch stopped at that
+				// image and left it as it was. Wait out a short limit and
+				// continue from it; stop on a quota, or when waiting keeps
+				// getting nowhere (#1627).
+				if (res.rate_limited) {
+					stalls = progressed ? 0 : stalls + 1;
+					const wait = Number(res.rate_limited.retry_after) || 10;
+					if (
+						res.rate_limited.long_term ||
+						wait > RATE_LIMIT_MAX_WAIT ||
+						stalls >= RATE_LIMIT_MAX_STALLS
+					) {
+						rateLimitStop = res.rate_limited;
+						break;
+					}
+					for (let left = wait; left > 0; left--) {
+						setNotice({
+							status: 'info',
+							message: sprintf(
+								/* translators: %d: seconds left to wait */
+								__(
+									'The AI provider asked us to slow down. Waiting %d s, then continuing…',
+									'thinkrank'
+								),
+								left
+							),
+						});
+						await delay(1000);
+					}
+					setNotice(null);
+				}
+			}
+
+			if (rateLimitStop) {
+				setNotice({
+					status: 'error',
+					message: sprintf(
+						/* translators: 1: number of images updated, 2: the AI provider's message */
+						__(
+							"Stopped: your AI provider's limit was reached, so the remaining images were left as they were. Alt text was saved for %1$d image(s). %2$s Run the fill again after the limit resets, and it continues from the images that are still missing alt text.",
+							'thinkrank'
+						),
+						totalUpdated,
+						rateLimitStop.message || ''
+					),
+					details: cacheWarnings,
+				});
+				await loadMediaStats();
+				return;
 			}
 
 			if (!completed) {
@@ -540,6 +613,16 @@ const ImageSEOTab = () => {
 			'Your AI provider describes each image: one paid request per image, 10 images per batch. An image it cannot describe gets the alt attribute format instead.',
 			'thinkrank'
 		);
+		// The model, and so the quota, image requests spend (#1627).
+		if (mediaStats && mediaStats.ai_image_model) {
+			altSourceHelp +=
+				' ' +
+				sprintf(
+					/* translators: %s: AI model id, such as gemini-3.1-flash-lite */
+					__('Images are sent to %s.', 'thinkrank'),
+					mediaStats.ai_image_model
+				);
+		}
 	} else {
 		altSourceHelp = __(
 			'Alt text is built from the alt attribute format above. Choose AI description to have your AI provider describe each image instead, one paid request per image.',

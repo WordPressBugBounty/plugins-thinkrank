@@ -4562,13 +4562,95 @@ class Snapshot_Migrator {
     }
 
     /**
+     * The sitemap settings manager migrate_sitemap() reads and writes.
+     *
+     * A method of its own so a test can hand the migration a generator with
+     * fixed stored settings.
+     *
+     * @since 2.26.0
+     *
+     * @return \ThinkRank\SEO\Sitemap_Generator
+     */
+    protected function sitemap_manager(): \ThinkRank\SEO\Sitemap_Generator {
+        return new \ThinkRank\SEO\Sitemap_Generator();
+    }
+
+    /**
+     * The include_/exclude_ flags that carry a source's per-type exclusions.
+     *
+     * @since 2.26.0
+     *
+     * @param array $inclusions ['post_type' => [slug => bool], 'taxonomy' => [slug => bool]].
+     * @param array $settings   The destination settings as the import leaves them so far.
+     * @return array<string, bool> Flags to write.
+     */
+    private function sitemap_type_exclusions(array $inclusions, array $settings): array {
+        $flags = [];
+
+        foreach (['post_type', 'taxonomy'] as $group) {
+            foreach ((array) ($inclusions[$group] ?? []) as $slug => $included) {
+                $slug = (string) $slug;
+
+                if ($included || '' === $slug) {
+                    continue;
+                }
+
+                $eligible = 'post_type' === $group
+                    ? post_type_exists($slug) && \ThinkRank\SEO\Content_Type_Settings::sitemap_accepts_post_type($slug)
+                    : taxonomy_exists($slug) && \ThinkRank\SEO\Content_Type_Settings::sitemap_accepts_taxonomy($slug);
+
+                // The four built-ins have flags of their own, mapped above.
+                $flag = \ThinkRank\SEO\Content_Type_Settings::sitemap_flag_key($group, $slug);
+
+                if (!$eligible || 'include_' . $slug !== $flag
+                    || !\ThinkRank\SEO\Content_Type_Settings::is_included_in_sitemap($group, $slug, $settings)) {
+                    continue;
+                }
+
+                // Both, as the Content Type Matrix writes them: a stale
+                // exclude_ would outrank a lone include_.
+                $flags[$flag]              = false;
+                $flags['exclude_' . $slug] = true;
+            }
+        }
+
+        return $flags;
+    }
+
+    /**
+     * A saved child list without the children of types just excluded.
+     *
+     * @since 2.26.0
+     *
+     * @param array               $children Saved sitemap_urls.
+     * @param array<string, bool> $flags    Flags from sitemap_type_exclusions().
+     * @return array
+     */
+    private static function without_excluded_children(array $children, array $flags): array {
+        $excluded = [];
+        foreach ($flags as $key => $value) {
+            if (true === $value && 0 === strpos($key, 'exclude_')) {
+                $excluded[] = substr($key, strlen('exclude_'));
+            }
+        }
+
+        return array_values(array_filter(
+            $children,
+            static function ($entry) use ($excluded): bool {
+                return !in_array(is_array($entry) ? ($entry['type'] ?? '') : '', $excluded, true);
+            }
+        ));
+    }
+
+    /**
      * Migrate a source plugin's sitemap inclusion settings into ThinkRank's
      * sitemap settings (wp_thinkrank_seo_settings via Sitemap_Generator). ThinkRank only
      * models the global enable toggle, posts/pages/categories/tags inclusion,
      * images, links-per-file, the ping-search-engines toggle and the sitemap-index
-     * toggle (Rank Math is always index-based; AIOSEO exposes it explicitly);
-     * source plugins' per-CPT / per-taxonomy toggles beyond these are not
-     * represented. Shared by all source exporters (Rank Math, AIOSEO, SEOPress,
+     * toggle (Rank Math is always index-based; AIOSEO exposes it explicitly),
+     * and a source's per-CPT / per-taxonomy exclusions where its exporter
+     * captures them as `type_inclusions` (Rank Math, #1794). Shared by all
+     * source exporters (Rank Math, AIOSEO, SEOPress,
      * Yoast), which each emit this canonical shape.
      * Non-destructive: a value is written only while ThinkRank still holds its
      * default for that key.
@@ -4582,7 +4664,7 @@ class Snapshot_Migrator {
             return false;
         }
 
-        $manager = new \ThinkRank\SEO\Sitemap_Generator();
+        $manager = $this->sitemap_manager();
         $current = $manager->get_settings('site');
         $defaults = $manager->get_default_settings('site');
 
@@ -4600,6 +4682,17 @@ class Snapshot_Migrator {
             }
         }
 
+        // A source's switch for one custom post type or taxonomy (#1794).
+        // ThinkRank includes every eligible type unless told otherwise, so only
+        // an exclusion has anything to carry, and only onto a type the
+        // destination still includes: a type the site already took out stays
+        // out, and one it switched back on is its own choice.
+        $type_updates = $this->sitemap_type_exclusions(
+            is_array($sitemap['type_inclusions'] ?? null) ? $sitemap['type_inclusions'] : [],
+            array_merge($current, $updates)
+        );
+        $updates = array_merge($updates, $type_updates);
+
         // Sitemap index toggle is COUPLED to sitemap_urls in ThinkRank: the UI
         // rewrites the URL list when the toggle flips, and generation keys off
         // sitemap_urls[].type ('index' vs 'general'). So the flag and its matching
@@ -4612,7 +4705,21 @@ class Snapshot_Migrator {
             // Populate the full segmented list (index + one child per enabled type
             // and per public CPT) so the index has real children — not just the
             // bare index entry, which would generate an empty index.
-            $updates['sitemap_urls'] = $manager->build_segmented_sitemap_urls(array_merge($current, $sitemap));
+            //
+            // Built from the settings this import leaves behind: the stored
+            // values with only the accepted updates applied. Merging the whole
+            // source payload let a source flag the loop above declined to import
+            // decide the list, so a destination Tags On stayed On in settings
+            // while Rank Math's Tags Off kept the tags child out of the index
+            // (#1795).
+            // The per-type exclusions are part of $updates, so the list also
+            // leaves out the children they switch off (#1794).
+            $updates['sitemap_urls'] = $manager->build_segmented_sitemap_urls(array_merge($current, $updates));
+        } elseif (!empty($type_updates) && !empty($current['use_sitemap_index'])
+            && is_array($current['sitemap_urls'] ?? null) && count($current['sitemap_urls']) > 1) {
+            // Already an index: the saved list is what is published, so drop
+            // the children of the types just switched off.
+            $updates['sitemap_urls'] = self::without_excluded_children($current['sitemap_urls'], $type_updates);
         }
 
         $saved = empty($updates) ? false : $manager->save_settings('site', null, $updates);
