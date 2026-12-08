@@ -203,6 +203,12 @@ export default function MigrationPluginRow({
 	onBusyChange,
 }) {
 	const detected = !!detection;
+	// Whether the source plugin is running. Only Rank Math is ever listed while
+	// inactive (its FAQ / HowTo blocks still need converting, #777), and then
+	// there is nothing to deactivate. An older detection without the field is
+	// read as active, which is what it always meant.
+	const sourceActive = detection?.active !== false;
+	const blockPosts = Number(detection?.counts?.content_blocks) || 0;
 	const { state, error, progress, startExport, startMigration, cancel } =
 		useImportWorkflow(slug);
 
@@ -281,6 +287,10 @@ export default function MigrationPluginRow({
 	// failed to convert, a type could not be restored), the source plugin is
 	// the only thing still providing them, so it stays active and the row says
 	// why. The user can still deactivate it from the warning.
+	//
+	// A source that was already inactive is never sent to be deactivated: the
+	// request would be a no-op, and the row would then claim it deactivated a
+	// plugin that was never running.
 	useEffect(() => {
 		if (!importingRef.current || state !== STATES.MIGRATION_COMPLETE) {
 			return;
@@ -302,8 +312,17 @@ export default function MigrationPluginRow({
 			return;
 		}
 
-		deactivateSource();
-	}, [state, slug, progress, onImportComplete, deactivateSource]);
+		if (sourceActive) {
+			deactivateSource();
+		}
+	}, [
+		state,
+		slug,
+		progress,
+		onImportComplete,
+		deactivateSource,
+		sourceActive,
+	]);
 
 	const handleImport = useCallback(() => {
 		importingRef.current = true;
@@ -420,6 +439,51 @@ export default function MigrationPluginRow({
 		doneLabel = __('Partly imported', 'thinkrank');
 	}
 
+	// Say what Import will do BEFORE it is clicked: a clean import deactivates
+	// a running source plugin (see deactivateSource()), and converting Rank
+	// Math's FAQ / HowTo blocks rewrites those posts. Hidden once the import
+	// runs; the outcome is then reported by the row and the step's notice.
+	const importNotes = [];
+	if (sourceActive) {
+		importNotes.push(
+			blockPosts > 0
+				? sprintf(
+						/* translators: %s: name of the SEO plugin being imported, e.g. Rank Math. */
+						__(
+							'Importing deactivates %s once its data is copied into ThinkRank. Its settings and SEO data are not deleted, and you can reactivate it any time from Plugins. If anything can’t be imported, it stays active.',
+							'thinkrank'
+						),
+						name
+					)
+				: sprintf(
+						/* translators: %s: name of the SEO plugin being imported, e.g. Rank Math. */
+						__(
+							'Importing deactivates %s once its data is copied into ThinkRank. Nothing is deleted, and you can reactivate it any time from Plugins. If anything can’t be imported, it stays active.',
+							'thinkrank'
+						),
+						name
+					)
+		);
+	}
+	if (blockPosts > 0) {
+		importNotes.push(
+			sprintf(
+				/* translators: 1: number of posts, 2: source SEO plugin name, e.g. Rank Math. */
+				_n(
+					'The %2$s FAQ and HowTo blocks in %1$s post are converted to ThinkRank blocks. Reactivating %2$s does not change them back, but the original content is kept so it can be restored.',
+					'The %2$s FAQ and HowTo blocks in %1$s posts are converted to ThinkRank blocks. Reactivating %2$s does not change them back, but the original content is kept so it can be restored.',
+					blockPosts,
+					'thinkrank'
+				),
+				blockPosts.toLocaleString(),
+				name
+			)
+		);
+	}
+	const showImportNote = detected && !busy && !done && importNotes.length > 0;
+	const importNoteId = `tr-wizard-import-note-${slug}`;
+	const describedBy = showImportNote ? importNoteId : undefined;
+
 	let action;
 	if (done) {
 		action = (
@@ -436,6 +500,7 @@ export default function MigrationPluginRow({
 				variant="secondary"
 				className="tr-wizard__import-btn"
 				onClick={handleImport}
+				aria-describedby={describedBy}
 			>
 				{__('Try again', 'thinkrank')}
 			</Button>
@@ -448,6 +513,7 @@ export default function MigrationPluginRow({
 				disabled={!detected || busy}
 				aria-disabled={!detected || busy}
 				onClick={handleImport}
+				aria-describedby={describedBy}
 			>
 				{__('Import', 'thinkrank')}
 			</Button>
@@ -484,6 +550,12 @@ export default function MigrationPluginRow({
 				</div>
 				{action}
 			</div>
+
+			{showImportNote && (
+				<p id={importNoteId} className="tr-wizard__import-note">
+					{importNotes.join(' ')}
+				</p>
+			)}
 
 			{showProgress && (
 				<div className="tr-wizard__import-progress">
@@ -531,27 +603,31 @@ export default function MigrationPluginRow({
 							<li key={line}>{line}</li>
 						))}
 					</ul>
-					<p className="tr-wizard__import-warning-text">
-						{sprintf(
-							/* translators: %s: source SEO plugin name. */
-							__(
-								'%s was left active so what it still provides keeps working. Keep it until the remaining items are migrated, or deactivate it now.',
-								'thinkrank'
-							),
-							name
-						)}
-					</p>
-					<Button
-						variant="secondary"
-						className="tr-wizard__import-warning-btn"
-						onClick={deactivateSource}
-					>
-						{sprintf(
-							/* translators: %s: source SEO plugin name. */
-							__('Deactivate %s anyway', 'thinkrank'),
-							name
-						)}
-					</Button>
+					{sourceActive && (
+						<>
+							<p className="tr-wizard__import-warning-text">
+								{sprintf(
+									/* translators: %s: source SEO plugin name. */
+									__(
+										'%s was left active so what it still provides keeps working. Keep it until the remaining items are migrated, or deactivate it now.',
+										'thinkrank'
+									),
+									name
+								)}
+							</p>
+							<Button
+								variant="secondary"
+								className="tr-wizard__import-warning-btn"
+								onClick={deactivateSource}
+							>
+								{sprintf(
+									/* translators: %s: source SEO plugin name. */
+									__('Deactivate %s anyway', 'thinkrank'),
+									name
+								)}
+							</Button>
+						</>
+					)}
 				</div>
 			)}
 

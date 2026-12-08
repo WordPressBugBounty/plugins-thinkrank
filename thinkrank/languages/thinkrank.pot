@@ -2,14 +2,14 @@
 # This file is distributed under the GPL v2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: ThinkRank 2.26.0\n"
+"Project-Id-Version: ThinkRank 2.26.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/thinkrank\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-06T09:54:57+00:00\n"
+"POT-Creation-Date: 2026-12-07T09:38:34+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: thinkrank\n"
@@ -9271,7 +9271,7 @@ msgstr ""
 
 #: includes/seo/class-social-meta-manager.php:809
 #: assets/admin.js:192
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Google Search Console"
 msgstr ""
 
@@ -16258,7 +16258,7 @@ msgstr ""
 
 #: assets/admin.js:89
 #: assets/setup-wizard.js:3
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Connect with Google"
 msgstr ""
 
@@ -17284,7 +17284,7 @@ msgstr ""
 #: assets/oxygen.js:22
 #: assets/oxygen.js:30
 #: assets/setup-wizard.js:3
-#: assets/setup-wizard.js:11
+#: assets/setup-wizard.js:14
 #: assets/term-seo.js:2
 msgid "Try again"
 msgstr ""
@@ -17303,7 +17303,7 @@ msgstr ""
 #: assets/admin.js:160
 #: assets/admin.js:250
 #: assets/setup-wizard.js:3
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Connected"
 msgstr ""
 
@@ -23389,7 +23389,7 @@ msgstr ""
 #: assets/elementor.js:40
 #: assets/metabox.js:40
 #: assets/oxygen.js:40
-#: assets/setup-wizard.js:16
+#: assets/setup-wizard.js:19
 msgid "Replace"
 msgstr ""
 
@@ -26019,7 +26019,7 @@ msgstr ""
 #: assets/elementor.js:37
 #: assets/metabox.js:37
 #: assets/oxygen.js:37
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Files"
 msgstr ""
 
@@ -26036,7 +26036,7 @@ msgstr ""
 #: assets/metabox.js:37
 #: assets/oxygen.js:29
 #: assets/oxygen.js:37
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Images"
 msgstr ""
 
@@ -26047,7 +26047,7 @@ msgstr ""
 #: assets/elementor.js:37
 #: assets/metabox.js:37
 #: assets/oxygen.js:37
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Videos"
 msgstr ""
 
@@ -26058,7 +26058,7 @@ msgstr ""
 #: assets/elementor.js:37
 #: assets/metabox.js:37
 #: assets/oxygen.js:37
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Audio"
 msgstr ""
 
@@ -26069,7 +26069,7 @@ msgstr ""
 #: assets/elementor.js:37
 #: assets/metabox.js:37
 #: assets/oxygen.js:37
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Documents"
 msgstr ""
 
@@ -26080,7 +26080,7 @@ msgstr ""
 #: assets/elementor.js:37
 #: assets/metabox.js:37
 #: assets/oxygen.js:37
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "The WordPress media library is unavailable on this screen."
 msgstr ""
 
@@ -26098,8 +26098,8 @@ msgstr ""
 #: assets/metabox.js:41
 #: assets/oxygen.js:37
 #: assets/oxygen.js:41
-#: assets/setup-wizard.js:13
-#: assets/setup-wizard.js:17
+#: assets/setup-wizard.js:16
+#: assets/setup-wizard.js:20
 msgid "Select Media"
 msgstr ""
 
@@ -26110,7 +26110,7 @@ msgstr ""
 #: assets/elementor.js:37
 #: assets/metabox.js:37
 #: assets/oxygen.js:37
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Use this media"
 msgstr ""
 
@@ -26122,7 +26122,7 @@ msgstr ""
 #: assets/elementor.js:38
 #: assets/metabox.js:38
 #: assets/oxygen.js:38
-#: assets/setup-wizard.js:14
+#: assets/setup-wizard.js:17
 #, js-format
 msgid "Only %s can be uploaded here."
 msgstr ""
@@ -26135,7 +26135,7 @@ msgstr ""
 #: assets/elementor.js:39
 #: assets/metabox.js:39
 #: assets/oxygen.js:39
-#: assets/setup-wizard.js:15
+#: assets/setup-wizard.js:18
 #, js-format
 msgid "That file is larger than the %s limit."
 msgstr ""
@@ -26147,7 +26147,7 @@ msgstr ""
 #: assets/elementor.js:39
 #: assets/metabox.js:39
 #: assets/oxygen.js:39
-#: assets/setup-wizard.js:15
+#: assets/setup-wizard.js:18
 msgid "Upload failed. Please try again."
 msgstr ""
 
@@ -26165,8 +26165,8 @@ msgstr ""
 #: assets/metabox.js:40
 #: assets/oxygen.js:39
 #: assets/oxygen.js:40
-#: assets/setup-wizard.js:15
-#: assets/setup-wizard.js:16
+#: assets/setup-wizard.js:18
+#: assets/setup-wizard.js:19
 msgid "Remove media"
 msgstr ""
 
@@ -26177,7 +26177,7 @@ msgstr ""
 #: assets/elementor.js:39
 #: assets/metabox.js:39
 #: assets/oxygen.js:39
-#: assets/setup-wizard.js:15
+#: assets/setup-wizard.js:18
 msgid "Selected media"
 msgstr ""
 
@@ -26195,8 +26195,8 @@ msgstr ""
 #: assets/metabox.js:41
 #: assets/oxygen.js:39
 #: assets/oxygen.js:41
-#: assets/setup-wizard.js:15
-#: assets/setup-wizard.js:17
+#: assets/setup-wizard.js:18
+#: assets/setup-wizard.js:20
 msgid "Uploading…"
 msgstr ""
 
@@ -26208,7 +26208,7 @@ msgstr ""
 #: assets/elementor.js:40
 #: assets/metabox.js:40
 #: assets/oxygen.js:40
-#: assets/setup-wizard.js:16
+#: assets/setup-wizard.js:19
 #, js-format
 msgid "%1$d × %2$d px"
 msgstr ""
@@ -26226,7 +26226,7 @@ msgstr ""
 #: assets/metabox.js:40
 #: assets/oxygen.js:6
 #: assets/oxygen.js:40
-#: assets/setup-wizard.js:16
+#: assets/setup-wizard.js:19
 #: assets/term-seo.js:1
 msgid "Image"
 msgstr ""
@@ -26239,7 +26239,7 @@ msgstr ""
 #: assets/elementor.js:41
 #: assets/metabox.js:41
 #: assets/oxygen.js:41
-#: assets/setup-wizard.js:17
+#: assets/setup-wizard.js:20
 #, js-format
 msgid "Select media for %s"
 msgstr ""
@@ -26251,7 +26251,7 @@ msgstr ""
 #: assets/elementor.js:41
 #: assets/metabox.js:41
 #: assets/oxygen.js:41
-#: assets/setup-wizard.js:17
+#: assets/setup-wizard.js:20
 msgid "Drop a file or browse"
 msgstr ""
 
@@ -26263,7 +26263,7 @@ msgstr ""
 #: assets/elementor.js:42
 #: assets/metabox.js:42
 #: assets/oxygen.js:42
-#: assets/setup-wizard.js:18
+#: assets/setup-wizard.js:21
 #, js-format
 msgid "%1$s · up to %2$s"
 msgstr ""
@@ -27821,7 +27821,7 @@ msgstr ""
 #: assets/elementor.js:16
 #: assets/metabox.js:16
 #: assets/oxygen.js:16
-#: assets/setup-wizard.js:11
+#: assets/setup-wizard.js:14
 msgid "Import"
 msgstr ""
 
@@ -32532,7 +32532,7 @@ msgid "Import from an Existing Plugin"
 msgstr ""
 
 #: assets/setup-wizard.js:4
-msgid "We detected SEO data from your existing plugins. Import it in one click."
+msgid "We detected SEO data from your existing plugins. Importing copies it into ThinkRank, then deactivates the source plugin if it is still active, so two SEO plugins don’t run at once."
 msgstr ""
 
 #: assets/setup-wizard.js:4
@@ -32691,31 +32691,51 @@ msgstr ""
 msgid "Partly imported"
 msgstr ""
 
-#: assets/setup-wizard.js:11
+#. translators: %s: name of the SEO plugin being imported, e.g. Rank Math.
+#: assets/setup-wizard.js:12
+#, js-format
+msgid "Importing deactivates %s once its data is copied into ThinkRank. Its settings and SEO data are not deleted, and you can reactivate it any time from Plugins. If anything can’t be imported, it stays active."
+msgstr ""
+
+#. translators: %s: name of the SEO plugin being imported, e.g. Rank Math.
+#: assets/setup-wizard.js:13
+#, js-format
+msgid "Importing deactivates %s once its data is copied into ThinkRank. Nothing is deleted, and you can reactivate it any time from Plugins. If anything can’t be imported, it stays active."
+msgstr ""
+
+#. translators: 1: number of posts, 2: source SEO plugin name, e.g. Rank Math.
+#: assets/setup-wizard.js:14
+#, js-format
+msgid "The %2$s FAQ and HowTo blocks in %1$s post are converted to ThinkRank blocks. Reactivating %2$s does not change them back, but the original content is kept so it can be restored."
+msgid_plural "The %2$s FAQ and HowTo blocks in %1$s posts are converted to ThinkRank blocks. Reactivating %2$s does not change them back, but the original content is kept so it can be restored."
+msgstr[0] ""
+msgstr[1] ""
+
+#: assets/setup-wizard.js:14
 msgid "Not detected"
 msgstr ""
 
-#: assets/setup-wizard.js:11
+#: assets/setup-wizard.js:14
 msgid "SEO data detected"
 msgstr ""
 
 #. translators: %s: source SEO plugin name.
-#: assets/setup-wizard.js:12
+#: assets/setup-wizard.js:15
 #, js-format
 msgid "%s was left active so what it still provides keeps working. Keep it until the remaining items are migrated, or deactivate it now."
 msgstr ""
 
 #. translators: %s: source SEO plugin name.
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 #, js-format
 msgid "Deactivate %s anyway"
 msgstr ""
 
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "Import failed. Please try again."
 msgstr ""
 
-#: assets/setup-wizard.js:13
+#: assets/setup-wizard.js:16
 msgid "View impressions, clicks, and keyword data."
 msgstr ""
 

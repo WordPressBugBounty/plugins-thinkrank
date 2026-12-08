@@ -4,7 +4,7 @@ Tags: seo, ai seo, schema, xml sitemap, google search console
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.26.0
+Stable tag: 2.26.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -263,6 +263,11 @@ The assets are built from `src/` with `@wordpress/scripts` (webpack), which writ
 
 == Changelog ==
 
+= 2.26.1 =
+Release Date: 2026-12-07
+
+- Few minor bug fixes & improvements
+
 = 2.26.0 =
 Release Date: 2026-12-06
 
@@ -318,19 +323,12 @@ Release Date: 2026-11-26
 - Fixed: The Google connect card on the free plugin no longer promises Google Analytics data
 - Fixed: Minor sitemap filter, MCP Activity and Performance issues
 
-= 2.23.1 =
-Release Date: 2026-11-25
-
-- Fixed: A static homepage you exclude, or point elsewhere with a canonical, leaves the sitemap
-- Fixed: The editor Schema tab loads and saves on post types without custom fields support
-- Fixed: AI visits are counted once and on the day they happened, on quiet pages too
-
 [See changelog for all versions](https://thinkrank.ai/changelog/).
 
 == Upgrade Notice ==
 
+= 2.26.1 =
+The setup wizard now says before you import that the source SEO plugin will be deactivated, and no longer offers to deactivate one that is already inactive. Recommended for all sites.
+
 = 2.26.0 =
 Content analysis now reads JetEngine meta fields, and the AI alt text fill waits out short rate limits. Fixes Content Type Matrix sitemap switches missing from the sitemap index, and broken content briefs saved empty. Recommended for all sites.
-
-= 2.25.1 =
-Compatible with WordPress 7.2 and PHP 8.6. Fixes Squirrly migration importing the wrong row for a post, Organization Type missing from the published schema, and Bulk Snippets removing secondary focus keywords. Recommended for all sites.

@@ -55,7 +55,7 @@ const STEPS = [
 		label: __('Migration', 'thinkrank'),
 		title: __('Import from an Existing Plugin', 'thinkrank'),
 		subtitle: __(
-			'We detected SEO data from your existing plugins. Import it in one click.',
+			'We detected SEO data from your existing plugins. Importing copies it into ThinkRank, then deactivates the source plugin if it is still active, so two SEO plugins don’t run at once.',
 			'thinkrank'
 		),
 		primary: __('Continue', 'thinkrank'),

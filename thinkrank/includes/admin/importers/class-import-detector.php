@@ -106,7 +106,7 @@ class Import_Detector {
     public function detect(bool $use_cache = true): array {
         if ($use_cache) {
             $cached = get_transient(self::CACHE_KEY);
-            if ($cached !== false) {
+            if (is_array($cached) && self::has_current_shape($cached)) {
                 return $cached;
             }
         }
@@ -123,6 +123,27 @@ class Import_Detector {
         set_transient(self::CACHE_KEY, $detected, self::CACHE_TTL);
 
         return $detected;
+    }
+
+    /**
+     * Whether a cached detection carries every field the current code returns.
+     *
+     * `active` was added after 2.26.0. A result cached by an earlier version
+     * has no such field, and the wizard would read its absence as "active" and
+     * promise to deactivate a plugin that is already off, so such a cache is
+     * scanned again instead of served.
+     *
+     * @param array $cached Cached detection, keyed by source slug.
+     * @return bool
+     */
+    private static function has_current_shape(array $cached): bool {
+        foreach ($cached as $entry) {
+            if (!is_array($entry) || !array_key_exists('active', $entry)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -302,6 +323,10 @@ class Import_Detector {
             'plugin_name' => $config['name'],
             'counts'      => $counts,
             'total'       => $total,
+            // Whether the source plugin is running. The setup wizard reads it
+            // to decide whether an import will deactivate the plugin, so it
+            // never promises to turn off one that is already off.
+            'active'      => true,
         ];
     }
 
@@ -333,6 +358,7 @@ class Import_Detector {
             'plugin_name' => $config['name'],
             'counts'      => [Block_Converter::TYPE => $count],
             'total'       => $count,
+            'active'      => false,
         ];
     }
 
