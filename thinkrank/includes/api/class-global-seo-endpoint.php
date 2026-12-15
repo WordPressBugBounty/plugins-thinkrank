@@ -596,7 +596,8 @@ class Global_SEO_Endpoint extends WP_REST_Controller {
         // by overlaying the normalized values onto full defaults.
         $sanitized = self::normalize_settings_patch($settings);
 
-        $sanitized['robots_meta'] = array_merge([
+        // Index and No Index are one choice (#1820).
+        $sanitized['robots_meta'] = \ThinkRank\SEO\Robots_Flags::apply_patch([
             'index' => true,
             'noindex' => false,
             'nofollow' => false,

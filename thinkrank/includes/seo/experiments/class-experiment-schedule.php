@@ -28,7 +28,7 @@ if (!defined('ABSPATH')) {
  *
  *     [--- original window ---][start: variant served][grace][--- variant window ---][lag][decide]
  *
- * Pro tests up to three variants — B, then C, then D — each with its own
+ * An experiment tests up to three variants — B, then C, then D — each with its own
  * grace and window, all compared with the one original window.
  *
  * Dates are UTC calendar days, `Y-m-d` — what Search Console queries take.

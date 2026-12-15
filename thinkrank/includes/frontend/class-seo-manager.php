@@ -327,6 +327,12 @@ class SEO_Manager {
         // for these URLs still wins.
         add_action('template_redirect', [$this, 'redirect_core_sitemap_requests'], 9);
 
+        // A migrated plugin's own sitemap names (Squirrly's sitemap-posts.xml
+        // and friends) still requested by crawlers: send the ones that would
+        // 404 to ThinkRank's sitemap (#1756). Same slot as the core redirect,
+        // so a Pro redirect rule for one of them still wins.
+        add_action('template_redirect', [$this, 'redirect_legacy_sitemap_requests'], 9);
+
         // Keep an existing physical robots.txt in step with WordPress's
         // "Discourage search engines" toggle (blog_public). A physical file
         // bypasses core's robots_txt filter, so flipping blog_public after the
@@ -965,6 +971,16 @@ class SEO_Manager {
      * @return string|null Fallback title, or null if none applies.
      */
     private function get_social_fallback_title(): ?string {
+        // The Social Title Template comes before the author archive title, as
+        // it does before a post's or term's SEO title. Checked after it, the
+        // Author Archives title (never empty while its template is set) always
+        // won, so author share cards kept the Site Title the template removes
+        // everywhere else (#1807).
+        $template_title = $this->get_social_template_title();
+        if ('' !== $template_title) {
+            return $template_title;
+        }
+
         if (is_author()) {
             $author_title = \ThinkRank\SEO\Author_Archives_Manager::resolve_title((int) get_queried_object_id());
             if ($author_title !== '') {
@@ -973,6 +989,54 @@ class SEO_Manager {
         }
 
         return $this->get_effective_seo_title();
+    }
+
+    /**
+     * og:title from the site-wide Social Title Template, or '' (#1807).
+     *
+     * Without it og:title and twitter:title copied the whole SEO title, so
+     * the Site Title appeared twice on every share card: in the title and in
+     * og:site_name. The template resolves with the same tokens as the page's
+     * own title templates, in this request's context: a post's, a term's, a
+     * post type archive's, or the Site Identity placeholders elsewhere.
+     *
+     * The homepage keeps its own og:title (OG Site Name, then the homepage
+     * title), and '' leaves every other page on the SEO title, as before.
+     *
+     * @since 2.26.2
+     * @return string Resolved title, or '' when no template applies.
+     */
+    private function get_social_template_title(): string {
+        if ('homepage' === $this->current_context || !class_exists('ThinkRank\\SEO\\Social_Meta_Manager')) {
+            return '';
+        }
+
+        $template = \ThinkRank\SEO\Social_Meta_Manager::title_template();
+        if ('' === $template) {
+            return '';
+        }
+
+        if (is_singular() && $this->current_post_id) {
+            $title = $this->resolve_global_seo_template($template);
+        } elseif (is_category() || is_tag() || is_tax()) {
+            $term  = get_queried_object();
+            $title = $term instanceof \WP_Term
+                ? \ThinkRank\SEO\Pattern_Resolver::resolve_term_value($template, (int) $term->term_id)
+                : '';
+        } elseif (is_post_type_archive() && !is_search()) {
+            $queried   = get_queried_object();
+            $post_type = $queried instanceof \WP_Post_Type ? $queried->name : '';
+            if ('' === $post_type && function_exists('is_shop') && is_shop()) {
+                $post_type = 'product';
+            }
+            $title = '' !== $post_type
+                ? \ThinkRank\SEO\Pattern_Resolver::resolve_post_type_archive_value($template, $post_type)
+                : '';
+        } else {
+            $title = self::process_title_template($template, $this->get_title_placeholders());
+        }
+
+        return trim((string) $title);
     }
 
     /**
@@ -1333,22 +1397,31 @@ class SEO_Manager {
         }
 
         $description = $this->get_meta_description();
+        $authored    = $this->is_authored_description($description);
 
         $served = $this->served_override('description');
         if (null !== $served) {
             $description = $served;
+            $authored    = false;
         }
 
         if ($description) {
             // Output main ThinkRank SEO header comment (only once)
             self::note_opening_comment();
 
-            // Ensure description is within optimal length (150-160 characters)
+            // A description the author wrote for this post or term is printed
+            // as written: 160 characters is what the editor recommends, not a
+            // limit, and Google picks its own snippet length anyway (#1806).
+            // Text ThinkRank derived (templates, excerpt, content, defaults)
+            // is still kept to the recommended length.
+            //
             // Measure and cut in CHARACTERS. strlen() counts bytes, so a Thai or
             // CJK description tripped this limit at a third of its length, and
             // wp_trim_words() then cut by a unit the locale chooses — 25 words in
             // English, 25 characters in Thai (#687).
-            $description = \ThinkRank\Core\Seo_Text::trim_to_length($description);
+            if (!$authored) {
+                $description = \ThinkRank\Core\Seo_Text::trim_to_length($description);
+            }
 
             echo "<!-- ThinkRank SEO Meta Description -->\n";
             echo '<meta name="description" content="' . esc_attr($description) . '" />' . "\n";
@@ -2345,10 +2418,13 @@ class SEO_Manager {
             $og_image_override = \ThinkRank\SEO\Absolute_Url::from((string) get_term_meta($this->current_term_id, '_thinkrank_og_image', true));
         }
 
-        // Get title using priority system: OG override > post-specific > Global SEO > Site Identity > default
+        // Get title using priority system: OG override > social title template > post-specific > Global SEO > Site Identity > default
         $title = '';
+        $template_title = $this->get_social_template_title();
         if (!empty($og_title_override)) {
             $title = $og_title_override;
+        } elseif ('' !== $template_title) {
+            $title = $template_title;
         } elseif ($this->has_thinkrank_metadata() && !empty($this->current_metadata['title'])) {
             $title = $this->current_metadata['title'];
         } else {
@@ -2400,7 +2476,13 @@ class SEO_Manager {
 
         echo "<!-- ThinkRank SEO Open Graph Meta Tags -->\n";
         echo "<meta property=\"og:type\" content=\"" . esc_attr($og_type) . "\" />\n";
-        echo "<meta property=\"og:title\" content=\"" . esc_attr(self::strip_title_tags($title)) . "\" />\n";
+        $og_title = \ThinkRank\SEO\Social_Meta_Manager::filter_social_title(
+            'thinkrank_og_title',
+            self::strip_title_tags((string) $title),
+            (string) $this->current_context,
+            (int) ($this->current_term_id ?: $this->current_post_id)
+        );
+        echo "<meta property=\"og:title\" content=\"" . esc_attr($og_title) . "\" />\n";
         echo "<meta property=\"og:description\" content=\"" . esc_attr($description) . "\" />\n";
         echo "<meta property=\"og:url\" content=\"" . esc_url(\ThinkRank\SEO\Url_Scheme::apply($url)) . "\" />\n";
         echo "<meta property=\"og:site_name\" content=\"" . esc_attr($site_name) . "\" />\n";
@@ -2591,12 +2673,15 @@ class SEO_Manager {
             $og_description_override = \ThinkRank\SEO\Pattern_Resolver::resolve_term_value((string) get_term_meta($tid, '_thinkrank_og_description', true), $tid);
         }
 
-        // Title cascade: Twitter override > OG override > Global SEO > Site Identity > default
+        // Title cascade: Twitter override > OG override > social title template > Global SEO > Site Identity > default
         $title = '';
+        $template_title = $this->get_social_template_title();
         if (!empty($twitter_title_override)) {
             $title = $twitter_title_override;
         } elseif (!empty($og_title_override)) {
             $title = $og_title_override;
+        } elseif ('' !== $template_title) {
+            $title = $template_title;
         } elseif ($this->has_thinkrank_metadata() && !empty($this->current_metadata['title'])) {
             $title = $this->current_metadata['title'];
         } else {
@@ -2631,7 +2716,13 @@ class SEO_Manager {
 
         echo "<!-- ThinkRank SEO Twitter Card Meta Tags -->\n";
         echo '<meta name="twitter:card" content="' . esc_attr($card_type) . '" />' . "\n";
-        echo "<meta name=\"twitter:title\" content=\"" . esc_attr(self::strip_title_tags($title)) . "\" />\n";
+        $twitter_title = \ThinkRank\SEO\Social_Meta_Manager::filter_social_title(
+            'thinkrank_twitter_title',
+            self::strip_title_tags((string) $title),
+            (string) $this->current_context,
+            (int) ($this->current_term_id ?: $this->current_post_id)
+        );
+        echo "<meta name=\"twitter:title\" content=\"" . esc_attr($twitter_title) . "\" />\n";
         echo "<meta name=\"twitter:description\" content=\"" . esc_attr($description) . "\" />\n";
 
         // Add Twitter image with proper fallback priority
@@ -3865,6 +3956,22 @@ class SEO_Manager {
         $post = get_post($this->current_post_id ?: null);
 
         return $post instanceof \WP_Post ? \ThinkRank\SEO\Content_Access::excerpt($post) : '';
+    }
+
+    /**
+     * Whether $description is the post's or term's own saved meta description
+     * (with any variable tags resolved), rather than one ThinkRank derived.
+     *
+     * @since 2.26.2
+     *
+     * @param string|null $description What get_meta_description() returned.
+     * @return bool
+     */
+    private function is_authored_description(?string $description): bool {
+        return null !== $description
+            && '' !== $description
+            && $this->has_thinkrank_metadata()
+            && $description === (string) ($this->current_metadata['description'] ?? '');
     }
 
     /**
@@ -5354,6 +5461,109 @@ class SEO_Manager {
     }
 
     /**
+     * Redirect a migrated plugin's sitemap names to ThinkRank's sitemap (#1756).
+     *
+     * A migration from Squirrly stores the sitemap file names it published
+     * (Snapshot_Migrator::LEGACY_SITEMAPS_OPTION). Crawlers keep requesting
+     * them, and with Squirrly gone they 404. Only a request that WordPress
+     * could not answer is touched: a ThinkRank sitemap with the same name
+     * (index mode writes `sitemap-posts.xml` too) is a file the web server
+     * serves first, or a route that does not 404. Squirrly's plain-permalink
+     * form, `?sq_feed=sitemap-post` (its sitemap key, kept in
+     * Snapshot_Migrator::LEGACY_SITEMAP_FEEDS_OPTION), is matched as well.
+     *
+     * @since 2.26.2
+     *
+     * @return void
+     */
+    public function redirect_legacy_sitemap_requests(): void {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only match against a stored list, no state change.
+        $feed = isset($_GET['sq_feed']) ? sanitize_file_name(wp_unslash((string) $_GET['sq_feed'])) : '';
+
+        if ('' === $feed && !is_404()) {
+            return;
+        }
+
+        $request_uri = isset($_SERVER['REQUEST_URI'])
+            ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI']))
+            : '';
+
+        $target = $this->resolve_legacy_sitemap_redirect(
+            (string) wp_parse_url($request_uri, PHP_URL_PATH),
+            $feed
+        );
+
+        if ('' === $target) {
+            return;
+        }
+
+        wp_safe_redirect($target, 301, 'ThinkRank');
+        exit;
+    }
+
+    /**
+     * Where a request for a migrated plugin's sitemap name should go, if anywhere.
+     *
+     * Split out from the hook so it is testable without dispatching a request.
+     *
+     * @since 2.26.2
+     *
+     * @param string $requested_path Path of the incoming request.
+     * @param string $feed           Squirrly's `sq_feed` query value, or ''.
+     * @return string Absolute URL to redirect to, or '' to leave the request alone.
+     */
+    private function resolve_legacy_sitemap_redirect(string $requested_path, string $feed): string {
+        $files = get_option('thinkrank_legacy_sitemap_files', []);
+        $files = is_array($files) ? $files : [];
+
+        // Squirrly's plain-permalink links carry its sitemap key, not the file
+        // name: `?sq_feed=sitemap-post` for `sitemap-posts.xml`. The migration
+        // stores those keys in their own option.
+        $feeds = '' !== $feed ? get_option('thinkrank_legacy_sitemap_feeds', []) : [];
+        $feed_known = is_array($feeds) && in_array($feed, $feeds, true);
+
+        if (empty($files) && !$feed_known) {
+            return '';
+        }
+
+        if ($feed_known) {
+            $name = '';
+        } elseif ('' !== $feed) {
+            $name = $feed . '.xml';
+        } else {
+            // Only a file at the site root: Squirrly published nowhere else.
+            $home_path = trailingslashit((string) wp_parse_url(home_url('/'), PHP_URL_PATH));
+            if (0 !== strpos($requested_path, $home_path)) {
+                return '';
+            }
+            $name = substr($requested_path, strlen($home_path));
+        }
+
+        if (!$feed_known && ('' === $name || false !== strpos($name, '/') || !in_array($name, $files, true))) {
+            return '';
+        }
+
+        try {
+            $generator = new \ThinkRank\SEO\Sitemap_Generator(false);
+            $settings = $generator->get_settings('site');
+            if (empty($settings['enabled'])) {
+                return '';
+            }
+            $target = $generator->get_primary_sitemap_url($settings);
+        } catch (\Throwable $e) {
+            return '';
+        }
+
+        // Never redirect a URL to itself.
+        $destination = (string) wp_parse_url($target, PHP_URL_PATH);
+        if ('' === $feed && untrailingslashit($requested_path) === untrailingslashit($destination)) {
+            return '';
+        }
+
+        return $target;
+    }
+
+    /**
      * Whether core's sitemap should be switched off for this site.
      *
      * True when ThinkRank publishes its own sitemap — except in two cases where
@@ -6110,6 +6320,10 @@ class SEO_Manager {
 
             if (!$is_current && !empty($item['url'])) {
                 $html .= '<a href="' . esc_url($item['url']) . '">' . esc_html($item['title']) . '</a>';
+            } elseif ($is_current) {
+                // Same markup as Site_Identity_Manager's trail, so one stylesheet
+                // rule styles both and screen readers announce the current page.
+                $html .= '<span class="breadcrumb-current" aria-current="page">' . esc_html($item['title']) . '</span>';
             } else {
                 $html .= '<span>' . esc_html($item['title']) . '</span>';
             }

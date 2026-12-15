@@ -149,6 +149,7 @@ class Settings_Manager {
                 'enabled',
                 'enable_open_graph',
                 'og_site_name',
+                'og_title_template',
                 'og_description',
                 'og_type',
                 'og_locale',
@@ -202,7 +203,8 @@ class Settings_Manager {
                 'links_per_sitemap',
                 'include_images',
                 'include_featured_images',
-                'use_sitemap_index'
+                'use_sitemap_index',
+                'local_sitemap_enabled'
             ]
         ],
         'site_identity' => [

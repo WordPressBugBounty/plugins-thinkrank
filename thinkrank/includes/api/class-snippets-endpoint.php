@@ -24,6 +24,7 @@ use ThinkRank\SEO\Duplicate_Snippets;
 use ThinkRank\SEO\Experiments\Title_Experiments;
 use ThinkRank\SEO\Focus_Keywords;
 use ThinkRank\SEO\Global_SEO_Post_Types;
+use ThinkRank\SEO\Pattern_Resolver;
 use ThinkRank\SEO\Snippet_Index;
 use ThinkRank\SEO\Snippet_Issues;
 use WP_Error;
@@ -438,11 +439,39 @@ class Snippets_Endpoint {
             // characters by the length counter beside it.
             'effective_title'       => Seo_Text::as_displayed((string) $snippet['effective_title']),
             'effective_description' => Seo_Text::as_displayed((string) $snippet['effective_description']),
+            // What the page renders once the field is cleared (#1829). The
+            // effective value above still carries a saved custom title, so a
+            // preview or placeholder built on it kept showing that title after
+            // the user emptied the field. Same as effective when nothing is set.
+            'inherited_title'       => Seo_Text::as_displayed(self::inherited((string) $snippet['raw_title'], (string) $snippet['effective_title'], (int) $post->ID, 'title')),
+            'inherited_description' => Seo_Text::as_displayed(self::inherited((string) $snippet['raw_description'], (string) $snippet['effective_description'], (int) $post->ID, 'description')),
             'noindex'               => (bool) $snippet['noindex'],
             'noindex_source'        => $snippet['noindex_source'],
             'issues'                => $snippet['issues'],
             'can_edit'              => current_user_can('edit_post', $post->ID),
         ];
+    }
+
+    /**
+     * The value a post renders for a field when its custom value is empty.
+     *
+     * With no custom value saved that is the effective value already, so the
+     * pattern is not resolved a second time.
+     *
+     * @since 2.26.2
+     *
+     * @param string $raw       Saved custom value.
+     * @param string $effective Effective value from the snapshot.
+     * @param int    $post_id   Post ID.
+     * @param string $field     'title' or 'description'.
+     * @return string
+     */
+    private static function inherited(string $raw, string $effective, int $post_id, string $field): string {
+        if ('' === $raw) {
+            return $effective;
+        }
+
+        return Pattern_Resolver::effective_value('', $post_id, $field);
     }
 
     /**

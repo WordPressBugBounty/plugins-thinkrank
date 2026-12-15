@@ -22,7 +22,11 @@ import { describeCounts } from './importTypes';
 import useImportWorkflow, { STATES } from '../../hooks/useImportWorkflow';
 import ExportProgress from './ExportProgress';
 import MigrateProgress from './MigrateProgress';
-import { schemaNotImportedLines, schemaStagedNote } from './schemaReport';
+import {
+	schemaNotImportedLines,
+	schemaStagedNote,
+	schemaStagedPosts,
+} from './schemaReport';
 import SnapshotInfo, { getExtendedDataDescriptions } from './SnapshotInfo';
 import ConfirmationDialog, {
 	getExportDialog,
@@ -167,6 +171,7 @@ const PluginImportCard = ({ plugin, snapshot, onRefresh }) => {
 	const [dialog, setDialog] = useState(null);
 	const schemaLines = schemaNotImportedLines(progress.schema);
 	const schemaNote = schemaStagedNote(progress.schema);
+	const stagedLinks = schemaStagedPosts(progress.schema);
 	const settingsNotices = progress.settingsNotices || [];
 
 	// Toast the export/migration outcome once, on the actual state transition —
@@ -526,34 +531,82 @@ const PluginImportCard = ({ plugin, snapshot, onRefresh }) => {
 						)}
 					{!error &&
 						state === STATES.MIGRATION_COMPLETE &&
-						(schemaLines.length > 0 || schemaNote) && (
+						schemaLines.length > 0 && (
 							<div className="tr-mt-3">
 								<Alert
 									variant="warning"
 									title={__(
-										'Some schema was not imported',
+										'Some schema could not be imported',
 										'thinkrank'
 									)}
 								>
-									{schemaLines.length > 0 && (
-										<>
-											<p className="tr-m-0 tr-mb-1">
-												{__(
-													'Not imported, and still only in the source plugin:',
-													'thinkrank'
-												)}
-											</p>
-											<ul className="tr-m-0 tr-pl-5 tr-flex tr-flex-col tr-gap-0.5">
-												{schemaLines.map((line) => (
-													<li key={line}>{line}</li>
-												))}
-											</ul>
-										</>
+									<p className="tr-m-0 tr-mb-1">
+										{__(
+											'Not imported, and still only in the source plugin:',
+											'thinkrank'
+										)}
+									</p>
+									<ul className="tr-m-0 tr-pl-5 tr-flex tr-flex-col tr-gap-0.5">
+										{schemaLines.map((line) => (
+											<li key={line}>{line}</li>
+										))}
+									</ul>
+								</Alert>
+							</div>
+						)}
+					{!error &&
+						state === STATES.MIGRATION_COMPLETE &&
+						schemaNote && (
+							<div className="tr-mt-3">
+								<Alert
+									variant="info"
+									title={__(
+										'Schema needs review before publishing',
+										'thinkrank'
 									)}
-									{schemaNote && (
-										<p className="tr-m-0 tr-mt-1">
-											{schemaNote}
-										</p>
+								>
+									<p className="tr-m-0">{schemaNote}</p>
+									{stagedLinks.posts.length > 0 && (
+										<ul className="tr-m-0 tr-mt-1 tr-pl-5 tr-list-disc tr-flex tr-flex-col tr-gap-0.5">
+											{stagedLinks.posts.map((post) => (
+												<li key={post.id}>
+													<a
+														href={post.editUrl}
+														target="_blank"
+														rel="noopener noreferrer"
+													>
+														{post.title ||
+															sprintf(
+																/* translators: %d: post ID. */
+																__(
+																	'Post #%d',
+																	'thinkrank'
+																),
+																post.id
+															)}
+													</a>
+													{!post.hasFields &&
+														` (${__(
+															'type only, add the fields',
+															'thinkrank'
+														)})`}
+												</li>
+											))}
+											{stagedLinks.more > 0 && (
+												<li>
+													{sprintf(
+														/* translators: %s: number of posts. */
+														_n(
+															'and %s more post',
+															'and %s more posts',
+															stagedLinks.more,
+															'thinkrank'
+														),
+														stagedLinks.more.toLocaleString()
+													)}
+												</li>
+											)}
+										</ul>
 									)}
 								</Alert>
 							</div>

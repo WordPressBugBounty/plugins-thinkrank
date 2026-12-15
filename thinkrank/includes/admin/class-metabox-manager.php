@@ -232,7 +232,7 @@ class Metabox_Manager {
             'show_in_rest' => true,
             'single' => true,
             'type' => 'string',
-            'sanitize_callback' => [$this, 'sanitize_json_meta_field'],
+            'sanitize_callback' => [$this, 'sanitize_robots_meta_field'],
             'auth_callback' => function () {
                 return current_user_can('edit_posts') || current_user_can('edit_pages');
             }
@@ -364,6 +364,23 @@ class Metabox_Manager {
         // Re-encode as JSON
         $result = wp_json_encode($sanitized);
         return $result !== false ? $result : '';
+    }
+
+    /**
+     * Sanitize the per-post robots flags, with no index / noindex conflict.
+     *
+     * Both the metabox save and the post meta REST field store through here,
+     * and update-post-seo reaches it through the metabox save. Index and No
+     * Index both true is stored as No Index only, which is what the page
+     * already prints (#1820).
+     *
+     * @since 2.26.2
+     *
+     * @param mixed $value Raw JSON string value, or an already-decoded array
+     * @return string Sanitized JSON string or empty string if invalid
+     */
+    public function sanitize_robots_meta_field($value): string {
+        return \ThinkRank\SEO\Robots_Flags::resolve_json($this->sanitize_json_meta_field($value));
     }
 
     /**
@@ -1146,7 +1163,7 @@ class Metabox_Manager {
         update_post_meta($post_id, '_thinkrank_robots_meta_enabled', $enabled);
 
         if (isset($src['thinkrank_robots_meta'])) {
-            update_post_meta($post_id, '_thinkrank_robots_meta', $this->sanitize_json_meta_field((string) $src['thinkrank_robots_meta']));
+            update_post_meta($post_id, '_thinkrank_robots_meta', $this->sanitize_robots_meta_field((string) $src['thinkrank_robots_meta']));
         }
 
         if (isset($src['thinkrank_advanced_robots_meta'])) {

@@ -32,6 +32,7 @@ import {
 	requestLiveScore,
 } from '../../admin/components/seo/liveScore';
 import { persistSeoFields } from '../utils/persistSeoFields';
+import { resolveIndexConflict } from '../../admin/components/essential-seo/robotsFlags';
 
 // Import child components
 import MetaboxSchemaTab from './metabox-schema-tab';
@@ -1216,10 +1217,24 @@ const MetaboxApp = ({
 		// Fold in any focus keyword typed but not yet committed with Enter/comma,
 		// so the Save button can't silently drop it (#230). Update state too so
 		// the chip appears after saving.
-		const dataToSave = withPendingFocusKeyword(formData);
+		let dataToSave = withPendingFocusKeyword(formData);
+		if (dataToSave !== formData) {
+			pendingFocusKeywordRef.current = '';
+		}
+
+		// A saved override with both Index and No Index on is stored as No
+		// Index. Save it that way and keep it in state, so the conflict
+		// warning clears once it is saved instead of staying up until a
+		// reload (#1820).
+		const robotsToSave = resolveIndexConflict(
+			dataToSave.thinkrank_robots_meta
+		);
+		if (robotsToSave !== dataToSave.thinkrank_robots_meta) {
+			dataToSave = { ...dataToSave, thinkrank_robots_meta: robotsToSave };
+		}
+
 		if (dataToSave !== formData) {
 			setFormData(dataToSave);
-			pendingFocusKeywordRef.current = '';
 		}
 
 		// Flush the in-progress local draft before saving.

@@ -6,10 +6,10 @@
  *
  * The free report is fixed: every 30 days, to the site admin email, with every
  * section. Only the on/off switch and the schedule timestamps are stored.
- * Schedule, recipients and branding settings belong to ThinkRank Pro, which
- * supplies them through the `thinkrank_email_report_config`,
- * `thinkrank_email_report_subject_template` and `thinkrank_email_report_payload`
- * filters (#673).
+ * None of that is filterable (#1827). A report on another cadence, to other
+ * recipients, with another subject, other sections or branding is ThinkRank
+ * Pro's own report: its own scheduler and sender, run through
+ * Email_Report_Generator::run_report(), and its own layout file.
  *
  * @package ThinkRank
  * @subpackage Config

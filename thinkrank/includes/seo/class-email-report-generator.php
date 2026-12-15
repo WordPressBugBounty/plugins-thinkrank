@@ -64,21 +64,13 @@ final class Email_Report_Generator {
     }
 
     /**
-     * Run the scheduled-send path.
+     * Run the scheduled-send path: the plugin's own report, to the site
+     * admin, over the fixed period.
      *
      * @return array{success:bool,skipped?:string,result?:array,error?:string}
      */
     public function generate_for_due(): array {
-        $config = $this->config->get();
-
-        if (empty($config['enabled'])) {
-            return ['success' => false, 'skipped' => 'disabled'];
-        }
-        if (empty($config['recipients'])) {
-            return ['success' => false, 'skipped' => 'no_recipients'];
-        }
-
-        return $this->run($config, false);
+        return $this->run_report(Email_Report_Config::FREQUENCY_DAYS, $this->mailer, false);
     }
 
     /**
@@ -86,17 +78,84 @@ final class Email_Report_Generator {
      * and the dedupe log insert (a test isn't a real period send).
      */
     public function generate_test(): array {
-        $config = $this->config->get();
-        if (empty($config['recipients'])) {
-            return ['success' => false, 'error' => __('No recipients configured.', 'thinkrank')];
+        /**
+         * Short-circuit the test send.
+         *
+         * An add-on that sends the report itself, with its own sender,
+         * sends its own test here and returns the result; the plugin's test
+         * is then not sent. Anything but an array leaves the plugin's test
+         * in place.
+         *
+         * @since 2.26.2
+         *
+         * @param array|null             $result    Null to send the plugin's test.
+         * @param Email_Report_Generator $generator This generator, for run_report().
+         */
+        $handled = apply_filters('thinkrank_email_report_pre_test_send', null, $this);
+        if (is_array($handled)) {
+            return $handled;
         }
-        return $this->run($config, true);
+
+        return $this->run_report(Email_Report_Config::FREQUENCY_DAYS, $this->mailer, true);
+    }
+
+    /**
+     * Build one report and hand it to a sender.
+     *
+     * The plugin calls this for its own report: the fixed period, its own
+     * sender (the site admin's address). An add-on that sends a report on
+     * its own schedule calls it from its own scheduler with its own sender
+     * (#1827), and may name the sections its report holds; nothing here
+     * reads a setting or a filter to decide the period, the sections or who
+     * is mailed. The schedule timestamps, the send log and the retry
+     * rules are shared, so a period is sent once whoever asked.
+     *
+     * @param int                           $period_days Days the report covers, and until the next one.
+     *                                                   Ignored with the plugin's own sender: the fixed period.
+     * @param Email_Report_Sender_Interface $sender      Who sends it.
+     * @param bool                          $is_test     A test send: no schedule change, no log.
+     * @param string[]|null                 $sections    Keys of the sections the caller's report holds.
+     *                                                   Null for the plugin's own report: every built-in section.
+     *                                                   Ignored with the plugin's own sender.
+     * @return array{success:bool,skipped?:string,result?:array,error?:string}
+     */
+    public function run_report(int $period_days, Email_Report_Sender_Interface $sender, bool $is_test, ?array $sections = null): array {
+        // The plugin's own sender means the plugin's own report: the fixed
+        // period and every built-in section, whatever the caller passed. A
+        // caller that wants its own period or sections brings its own sender.
+        if ($sender instanceof Email_Report_Mailer) {
+            $period_days = Email_Report_Config::FREQUENCY_DAYS;
+            $sections    = null;
+        }
+
+        $config = array_merge(
+            $this->config->get(),
+            [
+                'frequency_days' => max(1, $period_days),
+                'recipients'     => array_values(array_filter($sender->recipients(), 'is_string')),
+            ]
+        );
+
+        if (null !== $sections) {
+            $config['sections_chosen'] = array_values(array_filter($sections, 'is_string'));
+        }
+
+        if (!$is_test && empty($config['enabled'])) {
+            return ['success' => false, 'skipped' => 'disabled'];
+        }
+        if (empty($config['recipients'])) {
+            return $is_test
+                ? ['success' => false, 'error' => __('No recipients configured.', 'thinkrank')]
+                : ['success' => false, 'skipped' => 'no_recipients'];
+        }
+
+        return $this->run($config, $is_test, $sender);
     }
 
     /**
      * Common send pipeline.
      */
-    private function run(array $config, bool $is_test): array {
+    private function run(array $config, bool $is_test, Email_Report_Sender_Interface $sender): array {
         $frequency = (int) ($config['frequency_days'] ?? 30);
 
         try {
@@ -105,7 +164,7 @@ final class Email_Report_Generator {
             // rendered and — before #611 — sent as a column of blanks.
             $readiness = $this->data_provider->readiness();
             if (empty($readiness['ready'])) {
-                return $this->handle_not_ready($config, $readiness, $is_test);
+                return $this->handle_not_ready($config, $readiness, $is_test, $sender);
             }
 
             $shared = $this->data_provider->fetch($frequency);
@@ -204,7 +263,7 @@ final class Email_Report_Generator {
             }
 
             $tokens = Email_Report_Data_Provider::subject_tokens($shared, $frequency);
-            $result = $this->mailer->send($config, $html, $tokens);
+            $result = $sender->send($config, $html, $tokens);
 
             if (!$is_test) {
                 $this->finalize_log($config, $context, $result);
@@ -264,7 +323,7 @@ final class Email_Report_Generator {
      *
      * @return array{success:bool,skipped?:string,reason?:string,result?:array,not_connected?:bool}
      */
-    private function handle_not_ready(array $config, array $readiness, bool $is_test): array {
+    private function handle_not_ready(array $config, array $readiness, bool $is_test, Email_Report_Sender_Interface $sender): array {
         $reason = (string) ($readiness['reason'] ?? 'not_ready');
 
         if (!$is_test) {
@@ -287,7 +346,7 @@ final class Email_Report_Generator {
             '%period%'   => '',
             '%headline%' => __('Connect Google Search Console to start your SEO reports', 'thinkrank'),
         ];
-        $result = $this->mailer->send($config, $html, $tokens);
+        $result = $sender->send($config, $html, $tokens);
 
         do_action('thinkrank_email_report_after_send', $config, $result, true);
 

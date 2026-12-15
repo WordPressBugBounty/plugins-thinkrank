@@ -3,13 +3,16 @@
 /**
  * Email Report Mailer
  *
- * Thin wrapper around wp_mail() for the Email Reporting feature.
+ * The plugin's own sender for the Email Reporting feature: one wp_mail() to
+ * the site admin's address, with the fixed subject line. Who receives the
+ * report and what the subject says are not settings of this plugin and no
+ * filter supplies them (#1827); an add-on that sends differently brings its
+ * own Email_Report_Sender_Interface.
  *
  * Responsibilities:
- *  - Build From/Reply-To/Content-Type headers
- *  - Resolve subject template tokens
- *  - Drop invalid and duplicate recipients
- *  - Return a structured result with per-recipient outcome
+ *  - Build Reply-To/Content-Type headers
+ *  - Resolve the subject's tokens
+ *  - Return a structured result
  *
  * Not its job:
  *  - Building HTML (that's Email_Report_Renderer)
@@ -29,15 +32,19 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+// The interface this class implements. Required here so the class loads
+// whichever way it is reached: the manager's boot, the autoloader, a test.
+require_once __DIR__ . '/class-email-report-sender-interface.php';
+
 /**
  * Email_Report_Mailer
  *
  * @since 1.9.0
  */
-final class Email_Report_Mailer {
+final class Email_Report_Mailer implements Email_Report_Sender_Interface {
 
     /**
-     * Subject line when nothing filters it.
+     * The subject line.
      *
      * `%headline%` is the report's own summary — "12,480 Google clicks
      * (+12.4%) in the last 30 days" — supplied by the generator (#742). A
@@ -46,15 +53,26 @@ final class Email_Report_Mailer {
     public const DEFAULT_SUBJECT = '%site_title%: %headline%';
 
     /**
-     * Send a rendered email report.
+     * The one address this sender mails: the site admin's.
      *
-     * @param array  $config Resolved config (recipients).
+     * @return string[]
+     */
+    public function recipients(): array {
+        $address = sanitize_email(trim((string) get_option('admin_email')));
+
+        return ($address !== '' && is_email($address)) ? [strtolower($address)] : [];
+    }
+
+    /**
+     * Send a rendered email report to the site admin.
+     *
+     * @param array  $config Config of this run.
      * @param string $html   Rendered HTML body.
      * @param array  $tokens Tokens to substitute in subject (date, period, …).
      * @return array{success:bool,recipients:array<string,bool>,subject:string,error?:string}
      */
     public function send(array $config, string $html, array $tokens = []): array {
-        $recipients = $this->valid_recipients((array) ($config['recipients'] ?? []));
+        $recipients = $this->recipients();
 
         if (empty($recipients)) {
             return [
@@ -65,26 +83,11 @@ final class Email_Report_Mailer {
             ];
         }
 
-        /**
-         * Filter the subject template before token substitution.
-         *
-         * ThinkRank Pro returns its custom subject line here.
-         *
-         * @since 2.6.0
-         *
-         * @param string $template Subject template.
-         * @param array  $config   Resolved config.
-         */
-        $template = (string) apply_filters('thinkrank_email_report_subject_template', self::DEFAULT_SUBJECT, $config);
-
-        $subject = $this->resolve_subject($template, $tokens);
+        $address = $recipients[0];
+        $subject = self::resolve_subject(self::DEFAULT_SUBJECT, $tokens);
 
         /**
          * Filter the rendered HTML one last time before send.
-         *
-         * Pro plugin uses this to insert tracking pixels, rewrite links,
-         * inject AI Highlights summary, etc. Free code never reads this
-         * filter — it just provides the seam.
          *
          * @since 1.9.0
          *
@@ -94,33 +97,26 @@ final class Email_Report_Mailer {
          */
         $html = (string) apply_filters('thinkrank_email_report_html', $html, $config, $recipients);
 
-        $headers = $this->build_headers($config);
-
-        // wp_mail accepts an array of recipients but reports a single boolean.
-        // Send per-recipient so a single bad address doesn't sink the batch.
-        $results = [];
-        $any_failed = false;
-
-        foreach ($recipients as $address) {
-            $sent = wp_mail($address, $subject, $html, $headers);
-            $results[$address] = (bool) $sent;
-            if (!$sent) {
-                $any_failed = true;
-            }
-        }
+        $sent = (bool) wp_mail($address, $subject, $html, $this->build_headers($address, $config));
 
         return [
-            'success' => !$any_failed,
-            'recipients' => $results,
+            'success' => $sent,
+            'recipients' => [$address => $sent],
             'subject' => $subject,
         ];
     }
 
     /**
-     * Resolve %token% substitutions in the subject. Pro can extend the
-     * token set via the `thinkrank_email_report_tokens` filter.
+     * Resolve %token% substitutions in a subject line.
+     *
+     * Public so a sender an add-on brings resolves the same tokens in its own
+     * subject.
+     *
+     * @param string $template Subject with %tokens%.
+     * @param array  $tokens   Tokens of this report.
+     * @return string
      */
-    private function resolve_subject(string $template, array $tokens): string {
+    public static function resolve_subject(string $template, array $tokens): string {
         if ($template === '') {
             $template = self::DEFAULT_SUBJECT;
         }
@@ -158,9 +154,6 @@ final class Email_Report_Mailer {
         /**
          * Filter the final subject string after substitution.
          *
-         * Pro can apply its own custom template that ignores the free token
-         * set entirely.
-         *
          * @since 1.9.0
          *
          * @param string $subject  Resolved subject.
@@ -172,20 +165,17 @@ final class Email_Report_Mailer {
 
     /**
      * Build wp_mail headers. Uses the WP admin From identity to keep
-     * deliverability sane; agencies on Pro typically swap this via the
-     * `wp_mail_from`/`wp_mail_from_name` filters elsewhere in their stack.
+     * deliverability sane.
      *
+     * @param string $reply_to The address the report goes to.
+     * @param array  $config   Config of this run.
      * @return string[]
      */
-    private function build_headers(array $config): array {
+    private function build_headers(string $reply_to, array $config): array {
         $headers = [
             'Content-Type: text/html; charset=UTF-8',
+            'Reply-To: ' . $reply_to,
         ];
-
-        $reply_to = $this->first_recipient($config['recipients'] ?? []);
-        if ($reply_to !== '') {
-            $headers[] = 'Reply-To: ' . $reply_to;
-        }
 
         /**
          * Filter the email headers.
@@ -198,29 +188,5 @@ final class Email_Report_Mailer {
         $headers = (array) apply_filters('thinkrank_email_report_headers', $headers, $config);
 
         return array_values(array_filter($headers, 'is_string'));
-    }
-
-    /**
-     * Unique, valid addresses, in the order given.
-     *
-     * @param array $recipients Candidate addresses.
-     * @return string[]
-     */
-    private function valid_recipients(array $recipients): array {
-        $valid = array_filter(
-            array_map(static fn ($r) => is_string($r) ? trim($r) : '', $recipients),
-            static fn (string $r): bool => $r !== '' && (bool) is_email($r)
-        );
-
-        return array_values(array_unique($valid));
-    }
-
-    private function first_recipient(array $recipients): string {
-        foreach ($recipients as $r) {
-            if (is_string($r) && is_email($r)) {
-                return $r;
-            }
-        }
-        return '';
     }
 }

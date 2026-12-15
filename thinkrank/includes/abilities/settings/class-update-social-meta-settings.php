@@ -60,6 +60,7 @@ class Update_Social_Meta_Settings extends Ability_Base {
 	 */
 	private const STRING_KEYS = [
 		'og_site_name',
+		'og_title_template',
 		'og_description',
 		'og_type',
 		'og_locale',
@@ -209,7 +210,12 @@ class Update_Social_Meta_Settings extends Ability_Base {
 		}
 		foreach ( self::STRING_KEYS as $key ) {
 			if ( array_key_exists( $key, $settings ) ) {
-				$merged[ $key ] = sanitize_text_field( (string) $settings[ $key ] );
+				// A %token% template is left to the manager's template
+				// sanitizer: sanitize_text_field() strips percent-encoded
+				// octets, so "%category%" would lose its "%ca" (#1807).
+				$merged[ $key ] = 'og_title_template' === $key
+					? (string) $settings[ $key ]
+					: sanitize_text_field( (string) $settings[ $key ] );
 				$found          = true;
 			}
 		}

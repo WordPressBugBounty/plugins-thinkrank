@@ -40,6 +40,8 @@ export const getDefaultSettings = () => ({
 	exclude_password_protected: true,
 	enable_styling: true,
 	custom_url_pattern: 'sitemap-{type}.xml',
+	// On by default, as before the setting existed (#1821).
+	local_sitemap_enabled: true,
 	// Branding is unset by default, and '' is what keeps it that way: it means
 	// the stylesheet's own colour stands, so a site that never opens this
 	// screen renders exactly as it did before the setting existed.

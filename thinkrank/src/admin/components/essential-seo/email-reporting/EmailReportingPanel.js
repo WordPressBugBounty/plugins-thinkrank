@@ -7,9 +7,9 @@
  * switch — then what gets sent and the actions, all in the same card.
  *
  * The free report is fixed: every 30 days, to the site admin email, with every
- * section. Schedule, recipients and branding settings belong to ThinkRank
- * Pro, which renders them into the `thinkrank.emailReport.proSettings` slot
- * (#673).
+ * section. A report on another schedule, to other recipients or with
+ * branding is ThinkRank Pro's own report, sent by Pro's code; its settings
+ * render into the `thinkrank.emailReport.proSettings` slot (#673, #1827).
  *
  * The report is built from Google Search Console. While that is not
  * connected, scheduled sends are paused server-side and the panel says so —

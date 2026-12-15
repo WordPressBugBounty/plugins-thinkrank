@@ -124,21 +124,25 @@ class Global_Robot_Meta_Endpoint extends WP_REST_Controller {
         // request meant a payload of {"noarchive": true} silently reset the
         // other five — and diverged from the MCP ability, which writes the same
         // option with an array_key_exists() merge (#560).
-        $found = false;
+        $patch = [];
         foreach (array_keys($this->get_default_settings()) as $key) {
             if (array_key_exists($key, $settings)) {
-                $sanitized_settings[$key] = (bool) $settings[$key];
-                $found = true;
+                $patch[$key] = (bool) $settings[$key];
             }
         }
 
-        if (!$found) {
+        if (empty($patch)) {
             return new WP_Error(
                 'no_valid_settings',
                 'No valid robots meta setting keys were provided.',
                 ['status' => 400]
             );
         }
+
+        // Index and No Index are one choice: the flag sent decides the pair,
+        // so {"noindex": true} over a stored index: true, or {"index": true}
+        // over a stored noindex: true, never leaves both on (#1820).
+        $sanitized_settings = \ThinkRank\SEO\Robots_Flags::apply_patch($sanitized_settings, $patch);
 
         update_option(self::OPTION_NAME, $sanitized_settings);
 

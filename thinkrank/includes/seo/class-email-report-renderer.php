@@ -93,11 +93,7 @@ final class Email_Report_Renderer {
             'context'         => $shared_context,
             'sections_html'   => $sections_html,
             'header_logo'     => $this->default_logo(),
-            'header_bg'       => '',
-            'logo_link'       => '',
-            'intro_text'      => '',
-            'footer_text'     => $this->default_footer($config),
-            'additional_css'  => '',
+            'footer_text'     => self::replace_text_tokens($this->default_footer($config), $shared_context),
             'cta_url'         => $this->dashboard_url(),
             'settings_url'    => Email_Report_Html::admin_link('analytics', 'email-reporting'),
             'site_title'      => (string) get_bloginfo('name'),
@@ -106,27 +102,7 @@ final class Email_Report_Renderer {
             'frequency_label' => $this->frequency_label($frequency_days),
         ];
 
-        /**
-         * Filter the assembled payload before the layout template runs.
-         *
-         * The layout's presentation slots — header logo, logo link, header
-         * background, intro, footer, extra CSS and the dashboard link — are
-         * filled here. ThinkRank Pro fills them from its branding settings.
-         *
-         * @since 1.9.0
-         *
-         * @param array $payload
-         * @param array $config
-         * @param array $shared_context
-         */
-        $payload = (array) apply_filters('thinkrank_email_report_payload', $payload, $config, $shared_context);
-
-        // Tokens resolve after the filter, so text supplied through it gets
-        // the same %site_title% / %period% substitution as the defaults.
-        $payload['intro_text']  = $this->apply_text_tokens((string) ($payload['intro_text'] ?? ''), $shared_context);
-        $payload['footer_text'] = $this->apply_text_tokens((string) ($payload['footer_text'] ?? ''), $shared_context);
-
-        $layout = $this->locate_layout();
+        $layout = $this->locate_layout($payload, $config, $shared_context);
         if (!is_readable($layout)) {
             return $this->emergency_fallback_html($payload);
         }
@@ -361,8 +337,7 @@ final class Email_Report_Renderer {
         /**
          * Filter the default email logo URL.
          *
-         * The bundled ThinkRank lockup by default (#742). Pro's branding
-         * logo replaces it through the payload filter, not here.
+         * The bundled ThinkRank lockup by default (#742).
          *
          * @since 1.9.0
          *
@@ -397,15 +372,15 @@ final class Email_Report_Renderer {
     }
 
     /**
-     * Substitute %site_title%, %site_url%, %date% and %period%
-     * in free-text fields like the intro and footer. Previously only the subject
-     * line ran token substitution, so these tokens rendered literally in the body.
+     * Substitute %site_title%, %site_url%, %date% and %period% in free text
+     * such as the footer. Public so a layout an add-on supplies through
+     * `thinkrank_email_report_layout` resolves the same tokens in its own text.
      *
      * @param string $text           Raw text, possibly containing %tokens%.
      * @param array  $shared_context Render context (supplies the period label).
      * @return string Text with tokens replaced.
      */
-    private function apply_text_tokens(string $text, array $shared_context): string {
+    public static function replace_text_tokens(string $text, array $shared_context): string {
         if ($text === '' || strpos($text, '%') === false) {
             return $text;
         }
@@ -467,8 +442,36 @@ final class Email_Report_Renderer {
         return esc_html($line);
     }
 
-    private function locate_layout(): string {
-        return THINKRANK_PLUGIN_DIR . 'templates/email-report/email.html.php';
+    /**
+     * The layout file to include.
+     *
+     * The bundled layout is fixed: it has no branding slots and nothing fills
+     * any (#1827). An add-on that wants a different email ships its own
+     * layout file and names it here. A path that is not a readable PHP file
+     * is ignored, so a bad filter can never blank the report.
+     */
+    private function locate_layout(array $payload, array $config, array $shared_context): string {
+        $default = THINKRANK_PLUGIN_DIR . 'templates/email-report/email.html.php';
+
+        /**
+         * Filter the path of the layout template.
+         *
+         * The file is included with `$payload` in scope.
+         *
+         * @since 2.26.2
+         *
+         * @param string $default        Path of the bundled layout.
+         * @param array  $payload        Sections HTML and the layout's values.
+         * @param array  $config         Resolved report config.
+         * @param array  $shared_context Render context.
+         */
+        $layout = apply_filters('thinkrank_email_report_layout', $default, $payload, $config, $shared_context);
+
+        if (!is_string($layout) || $layout === $default || '.php' !== substr($layout, -4) || !is_file($layout) || !is_readable($layout)) {
+            return $default;
+        }
+
+        return $layout;
     }
 
     /**

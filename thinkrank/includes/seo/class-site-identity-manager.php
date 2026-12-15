@@ -4681,9 +4681,15 @@ class Site_Identity_Manager extends Abstract_SEO_Manager {
             // served from PHP and no file is ever written, so file_exists()
             // silently dropped a sitemap the site really does publish (#752).
             // On static sites the file is still what proves it, so both count.
-            $local_sitemap_published = file_exists(ABSPATH . 'local-sitemap.xml');
+            //
+            // Turned off in the XML Sitemap settings, it is not advertised at
+            // all (#1821): a file left at that name is either ours and removed
+            // on the next regeneration, or another plugin's that this site no
+            // longer uses ThinkRank to publish.
+            $local_sitemap_enabled   = \ThinkRank\SEO\Sitemap_Generator::local_sitemap_enabled($sitemap_settings);
+            $local_sitemap_published = $local_sitemap_enabled && file_exists(ABSPATH . 'local-sitemap.xml');
 
-            if (!$local_sitemap_published && class_exists('ThinkRank\\SEO\\Sitemap_Generator')) {
+            if ($local_sitemap_enabled && !$local_sitemap_published && class_exists('ThinkRank\\SEO\\Sitemap_Generator')) {
                 $generator = new \ThinkRank\SEO\Sitemap_Generator(false);
 
                 $local_sitemap_published = 'dynamic' === $generator->resolve_delivery_mode()

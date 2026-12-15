@@ -139,6 +139,69 @@ class Social_Meta_Manager extends Abstract_SEO_Manager {
     }
 
     /**
+     * The site-wide social title template, or '' when none is set (#1807).
+     *
+     * @since 2.26.2
+     * @return string Raw template, e.g. "%title%".
+     */
+    public static function title_template(): string {
+        $settings = (new self())->get_settings('site');
+
+        return trim((string) ($settings['og_title_template'] ?? ''));
+    }
+
+    /**
+     * The post or term a social title belongs to, for the title filters.
+     *
+     * Content data carries the post ID; a term archive has none, so the
+     * queried term stands in.
+     *
+     * @param array<string, mixed> $data Content data.
+     * @return int Post or term ID, 0 when there is none.
+     */
+    private static function social_object_id(array $data): int {
+        $id = (int) ($data['post_id'] ?? 0);
+        if ($id > 0) {
+            return $id;
+        }
+
+        $queried = function_exists('get_queried_object') ? get_queried_object() : null;
+
+        return $queried instanceof \WP_Term ? (int) $queried->term_id : 0;
+    }
+
+    /**
+     * Run og:title or twitter:title through its public filter (#1807).
+     *
+     * There was no filter on og:title at all, so a site could not drop the
+     * Site Title from its share cards even with a snippet. Both output paths
+     * (this class and SEO_Manager's basic emitters) call this, so a hook sees
+     * every title that is printed.
+     *
+     * @since 2.26.2
+     *
+     * @param string $hook      'thinkrank_og_title' or 'thinkrank_twitter_title'.
+     * @param string $title     Title about to be printed.
+     * @param string $context   Context type ('site', 'post', 'page', 'category', ...).
+     * @param int    $object_id Post or term ID, 0 when there is none.
+     * @return string
+     */
+    public static function filter_social_title(string $hook, string $title, string $context, int $object_id): string {
+        /**
+         * Filters the og:title or twitter:title ThinkRank prints.
+         *
+         * @since 2.26.2
+         *
+         * @param string $title     Resolved title.
+         * @param string $context   Context type ('site', 'post', 'page', 'category', ...).
+         * @param int    $object_id Post or term ID, 0 when there is none.
+         */
+        $filtered = apply_filters($hook, $title, $context, $object_id); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- $hook is thinkrank_og_title or thinkrank_twitter_title.
+
+        return is_string($filtered) ? $filtered : $title;
+    }
+
+    /**
      * Generate Open Graph tags for content
      *
      * @since 1.0.0
@@ -174,8 +237,13 @@ class Social_Meta_Manager extends Abstract_SEO_Manager {
         // resolved title verbatim (falling back to the site name when empty).
         // Stripped: a title carrying markup is attribute-escaped into this tag,
         // so the reader sees a literal `&lt;em&gt;` rather than emphasis (#640).
-        $og_tags['og:title'] = \ThinkRank\Frontend\SEO_Manager::strip_title_tags(
-            ($data['title'] ?? '') !== '' ? (string) $data['title'] : (string) get_bloginfo('name')
+        $og_tags['og:title'] = self::filter_social_title(
+            'thinkrank_og_title',
+            \ThinkRank\Frontend\SEO_Manager::strip_title_tags(
+                ($data['title'] ?? '') !== '' ? (string) $data['title'] : (string) get_bloginfo('name')
+            ),
+            $context,
+            self::social_object_id($data)
         );
         // `?:` rather than `??`: the key is always present, seeded as '', so the
         // null-coalesce could never reach the fallback. og:url was emitted empty
@@ -255,8 +323,13 @@ class Social_Meta_Manager extends Abstract_SEO_Manager {
         // in optimize_title_for_platform() is an SEO-title recommendation for
         // search results, not a rule for the twitter:title social tag.
         $twitter_title = ($data['twitter_title'] ?? '') !== '' ? $data['twitter_title'] : ($data['title'] ?? '');
-        $twitter_tags['twitter:title'] = \ThinkRank\Frontend\SEO_Manager::strip_title_tags(
-            $twitter_title !== '' ? (string) $twitter_title : (string) get_bloginfo('name')
+        $twitter_tags['twitter:title'] = self::filter_social_title(
+            'thinkrank_twitter_title',
+            \ThinkRank\Frontend\SEO_Manager::strip_title_tags(
+                $twitter_title !== '' ? (string) $twitter_title : (string) get_bloginfo('name')
+            ),
+            $context,
+            self::social_object_id($data)
         );
 
         // Recommended tags. Prefer a per-object Twitter-specific description,
@@ -1572,6 +1645,11 @@ class Social_Meta_Manager extends Abstract_SEO_Manager {
             // Open Graph settings
             'enable_open_graph' => true,
             'og_site_name' => $site_name,
+            // Template og:title and twitter:title use where a post or term has
+            // no social title of its own, in place of the SEO title (#1807).
+            // Empty by default, so a site that never sets it shares exactly
+            // what it shared before.
+            'og_title_template' => '',
             'og_description' => $site_description,
             'og_type' => 'website',
             // Empty by design: og:locale is resolved from the site locale via
@@ -1696,6 +1774,12 @@ class Social_Meta_Manager extends Abstract_SEO_Manager {
                 'description' => 'The name of your website for Open Graph',
                 'maxLength' => 60,
                 'default' => get_bloginfo('name')
+            ],
+            'og_title_template' => [
+                'type' => 'string',
+                'title' => 'Social Title Template',
+                'description' => 'Template for og:title and twitter:title when a post or term has no social title of its own. Empty uses the SEO title.',
+                'default' => ''
             ],
             'og_description' => [
                 'type' => 'string',

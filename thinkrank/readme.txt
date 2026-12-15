@@ -4,7 +4,7 @@ Tags: seo, ai seo, schema, xml sitemap, google search console
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.26.1
+Stable tag: 2.27.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,7 +18,7 @@ Manage SEO inside WordPress or connect a compatible AI assistant through the bui
 
 = AI SEO Titles and Meta Descriptions =
 
-Create and edit an SEO title and meta description for posts, pages, products, and supported custom post types. Generate suggestions with AI, review the search preview, and adjust the wording before applying it. Use bulk optimization to review metadata across your content and find duplicate titles and descriptions.
+Create and edit an SEO title (meta title) and meta description for posts, pages, products, and supported custom post types. Generate suggestions with AI, review the search preview, and adjust the wording before applying it. Use bulk optimization to review metadata across your content and find duplicate titles and descriptions.
 
 = Focus Keyword Optimization and Content Analysis =
 
@@ -46,9 +46,32 @@ An administrator enables MCP and approves each connection. Choose access by area
 
 Generate and maintain an llms.txt file: a Markdown index that points AI agents and tools to important content on your site. Treat it as a content-discovery aid for compatible tools. It does not guarantee Google rankings, AI Overview inclusion, or citations in AI answers.
 
-= Technical SEO and Site Audits =
+= AEO and GEO: Prepare Content for AI Search =
 
-Manage canonical URLs, robots meta, robots.txt, breadcrumbs, and social sharing metadata. Review the Site SEO Analyzer for site-wide issues and guidance. ThinkRank also includes image SEO controls, Local Business information, and product metadata for WooCommerce.
+Answer engine optimization (AEO) and generative engine optimization (GEO) are about making your content easy for AI search tools to reach and read. The free plugin gives you checks and controls for both:
+
+* **Answer readiness checks** - see whether a page opens with a direct answer, uses question-style headings, includes a list or table, has enough depth, and was revised within the last year.
+* **AI crawler controls** - allow or disallow AI crawlers such as OAI-SearchBot, PerplexityBot, and GPTBot in robots.txt, grouped by what they do.
+* **AI traffic insights** - see visits referred by ChatGPT, Perplexity, Gemini, Claude, and Copilot, the pages they land on, and which AI crawlers fetch your site.
+* **AI Search (GEO) audit** - check crawler access, llms.txt, and answer-ready schema across your site.
+
+These tools cover what you control on your own site. ThinkRank does not promise AI visibility, rankings, or citations in AI answers.
+
+= SEO Audit and Technical SEO =
+
+Run an SEO audit with the Site SEO Analyzer: a whole-site audit with a 0-100 score, the site-wide issues it found, and guidance on how to fix them. Manage canonical URLs, robots meta, robots.txt, breadcrumbs, Open Graph tags, and other social sharing metadata.
+
+= Image SEO and AI Alt Text =
+
+Add missing image alt text and title attributes automatically from a format you choose. Fill missing alt text across your Media Library in bulk, or generate AI alt text that describes each image with your own AI provider key.
+
+= WooCommerce SEO =
+
+Set SEO titles and meta descriptions for WooCommerce products, add product schema markup, and use the E-commerce sitemap mode. Choose where product brands are read from, and publish a product list in schema on shop and category pages. Advanced WooCommerce SEO tools are part of ThinkRank Pro.
+
+= Local SEO =
+
+Add your business name, address, and opening hours, and publish Local Business schema and a local sitemap for a single location. Managing multiple locations is part of ThinkRank Pro.
 
 = Free SEO Features, AI Usage, and ThinkRank Pro =
 
@@ -263,6 +286,20 @@ The assets are built from `src/` with `@wordpress/scripts` (webpack), which writ
 
 == Changelog ==
 
+= 2.27.0 =
+Release Date: 2026-12-14
+
+- New: Social Title Template sets the title on share cards, so the Site Title is not repeated
+- New: Publish Local Sitemap switch turns local-sitemap.xml off without clearing business details
+- New: Meta descriptions longer than 160 characters are kept in full, with a warning in the editor
+- New: Squirrly SEO migration carries over robots.txt rules, external link settings and old sitemap links
+- Improved: Title Experiments run up to 25 tests at once, with up to three new titles each
+- Improved: Migration names and links the posts whose imported schema needs review
+- Improved: Security Enhancement
+- Fixed: Breadcrumbs show inline on every theme, with the prefix on the same line as the trail
+- Fixed: Index and No Index can no longer both be saved, for a post or site-wide
+- Fixed: Minor Bulk Snippets, Goals link, saved schema and Rank Math migration issues
+
 = 2.26.1 =
 Release Date: 2026-12-07
 
@@ -310,25 +347,12 @@ Release Date: 2026-11-29
 - Fixed: Alt text on upload works for large images, and AI share of visits is no longer overstated
 - Fixed: Minor LLMs.txt publish, translation loading and sitemap filename issues
 
-= 2.24.0 =
-Release Date: 2026-11-26
-
-- New: Sitemap settings link to the styled view of each sitemap
-- Changed: Sitemap XML no longer carries the stylesheet line browsers now warn about
-- Fixed: Performance reports follow the selected device, and Refresh Data reloads the open section
-- Fixed: AI image alt text, caption and description requests now appear in Usages
-- Fixed: Thai and other scripts written without spaces are no longer listed as thin content
-- Fixed: The Site Audit no longer flags collapsed menus as hidden interactive controls
-- Fixed: Post list and audit show the description a page prints when its tags resolve empty
-- Fixed: The Google connect card on the free plugin no longer promises Google Analytics data
-- Fixed: Minor sitemap filter, MCP Activity and Performance issues
-
 [See changelog for all versions](https://thinkrank.ai/changelog/).
 
 == Upgrade Notice ==
 
+= 2.27.0 =
+Adds a Social Title Template for share cards, a switch for the local sitemap, and meta descriptions past 160 characters. Fixes breadcrumbs showing as a numbered list. If you use ThinkRank Pro, update it to 2.14.0 as well. Recommended for all sites.
+
 = 2.26.1 =
 The setup wizard now says before you import that the source SEO plugin will be deactivated, and no longer offers to deactivate one that is already inactive. Recommended for all sites.
-
-= 2.26.0 =
-Content analysis now reads JetEngine meta fields, and the AI alt text fill waits out short rate limits. Fixes Content Type Matrix sitemap switches missing from the sitemap index, and broken content briefs saved empty. Recommended for all sites.

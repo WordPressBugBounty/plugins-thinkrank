@@ -592,6 +592,11 @@ const ThinContentTab = () => {
 					/>
 				)}
 
+				{types.length > 0 && (
+					// Where a goal's Fix it link brings the page (#1804).
+					<span data-goal-target="thin-content" aria-hidden="true" />
+				)}
+
 				{types.map((type) => (
 					<PostTypeSection
 						key={type.post_type}

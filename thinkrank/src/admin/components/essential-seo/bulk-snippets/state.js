@@ -126,11 +126,41 @@ export function changedFields(row, edit) {
 }
 
 /**
+ * What a row's title or description renders as when its field is empty.
+ *
+ * The inherited value, not the effective one: the effective value still
+ * carries a saved custom title, so a cleared field kept previewing the title
+ * that saving the blank field removes (#1829). Rows from an older response
+ * without the inherited value fall back to the effective one.
+ *
+ * @param {Object} row   Row as loaded.
+ * @param {string} field 'title' or 'description'.
+ * @return {string} The inherited value.
+ */
+export function inheritedValue(row, field) {
+	return row?.[`inherited_${field}`] ?? row?.[`effective_${field}`] ?? '';
+}
+
+/**
+ * The title or description a row shows in its preview and length counter:
+ * the pending edit, else the saved value, else what an empty field inherits.
+ *
+ * @param {Object} row   Row as loaded.
+ * @param {Object} edit  Pending edits for the row (may be undefined).
+ * @param {string} field 'title' or 'description'.
+ * @return {string} The value to show.
+ */
+export function shownValue(row, edit, field) {
+	return (edit?.[field] ?? row?.[field] ?? '') || inheritedValue(row, field);
+}
+
+/**
  * Merge an AI suggestion into a row's pending edit.
  *
  * Title and description are the point of the run and are proposed. The focus
- * keyword is proposed only when the post has none: a keyword the user chose
- * is a decision, and the suggestion was generated to serve it.
+ * keyword is proposed only when the post has none, saved or drafted: a keyword
+ * the user chose is a decision, whether it is stored or still typed into the
+ * row, and an AI run must not throw away a draft the user never saw replaced.
  *
  * @param {Object} row        Row as loaded.
  * @param {Object} edit       Existing pending edit (may be undefined).
@@ -146,7 +176,11 @@ export function mergeSuggestion(row, edit, suggestion) {
 	if (suggestion.description) {
 		next.description = suggestion.description;
 	}
-	if (suggestion.focus_keyword && !(row.focus_keyword || '').trim()) {
+	if (
+		suggestion.focus_keyword &&
+		!(row?.focus_keyword || '').trim() &&
+		!(next.focus_keyword || '').trim()
+	) {
 		next.focus_keyword = suggestion.focus_keyword;
 	}
 

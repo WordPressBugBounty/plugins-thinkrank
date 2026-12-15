@@ -8,10 +8,50 @@
  * @since 1.0.0
  */
 
+/*
+ * A flex row, so the optional prefix ("You are here:") sits on the same line
+ * as the trail instead of above it: the <ol> is block-level (#1813).
+ */
 .thinkrank-breadcrumbs {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
 	padding: 0.75rem 0;
 	font-size: 0.875rem;
 	color: #666;
+}
+
+/*
+ * The trail is an <ol> (the semantic markup for a breadcrumb path), so reset
+ * the browser's list styles: without this the theme shows it as a numbered,
+ * indented list with one item per line (#1813).
+ */
+.thinkrank-breadcrumbs .breadcrumb-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.thinkrank-breadcrumbs .breadcrumb-item {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: inline-flex;
+	align-items: center;
+}
+
+.thinkrank-breadcrumbs .breadcrumb-item::marker {
+	content: none;
+}
+
+.thinkrank-breadcrumbs .breadcrumb-prefix {
+	font-weight: 600;
+	margin-inline-end: 0.5rem;
 }
 
 .thinkrank-breadcrumbs a {
@@ -23,7 +63,8 @@
 	text-decoration: underline;
 }
 
-.thinkrank-breadcrumbs .breadcrumb-current {
+.thinkrank-breadcrumbs .breadcrumb-current,
+.thinkrank-breadcrumbs .breadcrumb-item.current span {
 	color: #1d2327;
 	font-weight: 500;
 }

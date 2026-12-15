@@ -23,10 +23,70 @@ export const goalRoute = (link = {}) => {
 	return {
 		page: 'essential-seo',
 		params: {
+			...(link.params || {}),
 			nav_section: link.section,
 			...(link.item ? { nav_item: link.item } : {}),
 		},
 	};
+};
+
+/**
+ * Event a goal link dispatches when it moves within Essential SEO, so a tab
+ * that is already open can apply the link's params (#1804).
+ */
+export const GOAL_NAVIGATE_EVENT = 'thinkrank:goal-navigate';
+
+/**
+ * Where a tab marks the part a goal link should bring into view.
+ *
+ * @param {string} item Nav item id.
+ * @return {string} CSS selector.
+ */
+export const goalTargetSelector = (item) =>
+	`[data-goal-target="${String(item).replace(/[^a-z0-9_-]/gi, '')}"]`;
+
+/**
+ * Bring a tab's goal target into view once it has rendered. The tab may
+ * still be switching or loading, so look for a moment before falling back
+ * to the top of the page.
+ *
+ * @param {string} item Nav item id.
+ */
+const scrollToGoalTarget = (item) => {
+	const selector = goalTargetSelector(item);
+	let tries = 0;
+	const look = () => {
+		const target = item ? document.querySelector(selector) : null;
+		if (target) {
+			target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			return;
+		}
+		tries += 1;
+		if (tries < 20) {
+			window.setTimeout(look, 100);
+			return;
+		}
+		window.scrollTo({ top: 0, behavior: 'smooth' });
+	};
+	look();
+};
+
+/**
+ * Put a link's params on the current URL, where the destination tab reads
+ * them, without adding a history entry.
+ *
+ * @param {Object} params Link params.
+ */
+const writeParamsToUrl = (params = {}) => {
+	try {
+		const url = new URL(window.location.href);
+		Object.entries(params).forEach(([key, value]) => {
+			url.searchParams.set(key, String(value));
+		});
+		window.history.replaceState(window.history.state, '', url.toString());
+	} catch (e) {
+		// A URL API failure must not stop the navigation.
+	}
 };
 
 /**
@@ -61,8 +121,20 @@ export const followGoal = (event, link, onNavigate = null) => {
 	event.preventDefault();
 
 	if (!link.page && onNavigate) {
+		// The params go on the URL first: a tab that mounts reads them
+		// there, and one that is already open hears the event.
+		writeParamsToUrl(link.params);
 		onNavigate(link.section, link.item);
-		window.scrollTo({ top: 0, behavior: 'smooth' });
+		window.dispatchEvent(
+			new CustomEvent(GOAL_NAVIGATE_EVENT, {
+				detail: {
+					section: link.section,
+					item: link.item,
+					params: link.params || {},
+				},
+			})
+		);
+		scrollToGoalTarget(link.item);
 		return;
 	}
 

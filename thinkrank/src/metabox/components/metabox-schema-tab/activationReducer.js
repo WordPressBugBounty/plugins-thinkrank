@@ -1,9 +1,9 @@
 /**
  * Saved-schema activation rule.
  *
- * The free plugin keeps one saved schema active at a time: activating one
- * deactivates the others. ThinkRank Pro can swap in its own rule through the
- * `thinkrank.schemaTab.activationReducer` filter (#673).
+ * Each saved schema is switched on and off on its own; any number can be
+ * active, and every active one is deployed. This is the only rule: it is not
+ * filterable, so no add-on changes how many may be active (#1827).
  *
  * @package
  */
@@ -11,44 +11,29 @@
 import { __ } from '@wordpress/i18n';
 
 /**
- * Toggle one saved schema, keeping at most one active.
+ * Toggle one saved schema without touching the others.
  *
  * @param {Array}  schemas Saved schemas, each with an `_isActive` flag.
  * @param {number} index   Index of the schema being toggled.
  * @return {{schemas: Array, message: string}} Next schemas and the notice to show.
  */
-const singleActiveReducer = (schemas, index) => {
-	if (schemas[index]._isActive) {
-		return {
-			schemas: schemas.map((schema, i) =>
-				i === index ? { ...schema, _isActive: false } : schema
-			),
-			message: __(
-				'Schema deactivated. Update the deployment to apply changes.',
-				'thinkrank'
-			),
-		};
-	}
-
-	const hadOtherActive = schemas.some(
-		(schema, i) => i !== index && schema._isActive
-	);
+const activationReducer = (schemas, index) => {
+	const activating = !schemas[index]._isActive;
 
 	return {
-		schemas: schemas.map((schema, i) => ({
-			...schema,
-			_isActive: i === index,
-		})),
-		message: hadOtherActive
+		schemas: schemas.map((schema, i) =>
+			i === index ? { ...schema, _isActive: activating } : schema
+		),
+		message: activating
 			? __(
-					'Schema activated, and the previously active one was switched off. Update the deployment to apply changes.',
+					'Schema activated. Update the deployment to apply changes.',
 					'thinkrank'
 				)
 			: __(
-					'Schema activated. Update the deployment to apply changes.',
+					'Schema deactivated. Update the deployment to apply changes.',
 					'thinkrank'
 				),
 	};
 };
 
-export default singleActiveReducer;
+export default activationReducer;

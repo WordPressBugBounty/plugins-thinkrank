@@ -246,11 +246,7 @@ class Term_Seo_Meta {
 			}
 		}
 
-		if ( ! empty( $clean['noindex'] ) && ! empty( $clean['index'] ) ) {
-			$clean['index'] = false;
-		}
-
-		return $clean;
+		return Robots_Flags::resolve( $clean );
 	}
 
 	/**

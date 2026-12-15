@@ -18,7 +18,7 @@ import ImportSection from './ImportSection';
 import SavedSchemasSection from './SavedSchemasSection';
 import DeploymentSection from './DeploymentSection';
 import PreviewSection from './PreviewSection';
-import singleActiveReducer from './activationReducer';
+import activationReducer from './activationReducer';
 import createLatestValueWriter from './latestValueWriter';
 import {
 	initialSuppressionState,
@@ -406,17 +406,16 @@ const MetaboxSchemaTab = ({
 	/**
 	 * Toggle schema activation.
 	 *
-	 * Free keeps one saved schema active at a time (singleActiveReducer). ThinkRank
-	 * Pro can replace the rule through `thinkrank.schemaTab.activationReducer`.
+	 * Each saved schema is toggled on its own (activationReducer); the rule is
+	 * not filterable (#1827).
 	 * @param index
 	 */
 	const toggleSchemaActivation = (index) => {
 		if (index < 0 || index >= savedSchemas.length) return;
-		const reduce = applyFilters(
-			'thinkrank.schemaTab.activationReducer',
-			singleActiveReducer
+		const { schemas: newSchemas, message } = activationReducer(
+			savedSchemas,
+			index
 		);
-		const { schemas: newSchemas, message } = reduce(savedSchemas, index);
 		setSavedSchemas(newSchemas);
 		saveAdditionalSchemas(getApiContext(), newSchemas);
 		showNotice?.(message, 'success');

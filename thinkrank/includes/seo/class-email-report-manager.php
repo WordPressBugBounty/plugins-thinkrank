@@ -106,14 +106,14 @@ final class Email_Report_Manager {
         // fell, where things rank, then the optional AI cards. ThinkRank Pro
         // adds the GA4 Site traffic card through the extension hook below
         // (#1115).
-        $this->registry->register(new Key_Metrics_Section());
-        $this->registry->register(new Top_Winning_Posts_Section());
-        $this->registry->register(new Top_Winning_Keywords_Section());
-        $this->registry->register(new Top_Losing_Posts_Section());
-        $this->registry->register(new Top_Losing_Keywords_Section());
-        $this->registry->register(new Position_Summary_Section());
-        $this->registry->register(new Ai_Search_Section());
-        $this->registry->register(new Mcp_Access_Section());
+        $this->registry->register_built_in(new Key_Metrics_Section());
+        $this->registry->register_built_in(new Top_Winning_Posts_Section());
+        $this->registry->register_built_in(new Top_Winning_Keywords_Section());
+        $this->registry->register_built_in(new Top_Losing_Posts_Section());
+        $this->registry->register_built_in(new Top_Losing_Keywords_Section());
+        $this->registry->register_built_in(new Position_Summary_Section());
+        $this->registry->register_built_in(new Ai_Search_Section());
+        $this->registry->register_built_in(new Mcp_Access_Section());
     }
 
     private function register_extension_sections(): void {

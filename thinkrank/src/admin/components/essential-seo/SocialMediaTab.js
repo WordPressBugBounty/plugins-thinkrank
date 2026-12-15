@@ -135,6 +135,8 @@ const SocialMediaTab = ({ activeSubSection = 'open-graph' }) => {
 			oembed_use_social_image: false,
 			oembed_remove_author: false,
 			og_site_name: siteName,
+			// Empty: og:title and twitter:title follow the SEO title (#1807).
+			og_title_template: '',
 			og_description: siteDescription,
 			og_type: 'website',
 			// No default: og:locale follows the site language unless explicitly
@@ -1156,6 +1158,53 @@ const SocialMediaTab = ({ activeSubSection = 'open-graph' }) => {
 										__('Your Site Name', 'thinkrank')
 									}
 								/>
+							</FormField>
+
+							<FormField
+								id="tr-og-title-template"
+								label={__('Social Title Template', 'thinkrank')}
+								description={__(
+									'Title for Facebook, X and other share cards when a post or term has no social title of its own. Takes the same variables as SEO titles. Leave empty to use the SEO title. The homepage keeps its own title.',
+									'thinkrank'
+								)}
+								className="tr-pt-6"
+							>
+								<Container direction="column" gap={2}>
+									<Input
+										id="tr-og-title-template"
+										value={settings.og_title_template || ''}
+										onChange={(e) =>
+											handleSettingChange(
+												'og_title_template',
+												e.target.value
+											)
+										}
+										placeholder={__(
+											'Uses the SEO title',
+											'thinkrank'
+										)}
+									/>
+									{settings.og_title_template !==
+										'%title%' && (
+										<div>
+											<Button
+												variant="secondary"
+												size="sm"
+												onClick={() =>
+													handleSettingChange(
+														'og_title_template',
+														'%title%'
+													)
+												}
+											>
+												{__(
+													'Leave the Site Title out of social titles',
+													'thinkrank'
+												)}
+											</Button>
+										</div>
+									)}
+								</Container>
 							</FormField>
 
 							<FormField

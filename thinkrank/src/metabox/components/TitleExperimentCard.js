@@ -29,12 +29,12 @@ const TitleExperimentCard = ({ postId, onLockChange }) => {
 	const { state, loading, busy, error, start, stop, apply, suggest, reload } =
 		useTitleExperiment(postId);
 	const [composing, setComposing] = useState(false);
-	// One draft per new title. The free plugin tests one; Pro raises
-	// max_variants (which counts the original) to test up to three.
+	// One draft per new title. How many is the engine's own fixed limit,
+	// sent by the server; it is the same on every site.
 	const [drafts, setDrafts] = useState([EMPTY_DRAFT]);
 	const [windowDays, setWindowDays] = useState(14);
 	const [candidates, setCandidates] = useState([]);
-	const maxNew = Math.max(1, (state?.capabilities?.max_variants ?? 2) - 1);
+	const maxNew = Math.max(1, state?.limits?.max_new_titles ?? 1);
 
 	const locked = !!state?.locked;
 	// Until the page's state has loaded, nobody knows whether a test is

@@ -642,6 +642,42 @@ class Pattern_Resolver {
     }
 
     /**
+     * Whether a post's SEO title or description reads a custom field.
+     *
+     * True when a `%customfield(key)%` token naming the key is in the post's
+     * own title or description, or in its post type's title or description
+     * pattern. A protected key never renders (see custom_field_value()), so
+     * it is never read. Key names compare without case, the way MySQL
+     * matches meta keys; a false positive only costs one rebuilt entry.
+     *
+     * @since 2.26.2
+     *
+     * @param int    $post_id Post ID.
+     * @param string $key     Meta key.
+     * @return bool
+     */
+    public static function reads_custom_field(int $post_id, string $key): bool {
+        if ($post_id <= 0 || '' === $key || is_protected_meta($key, 'post')) {
+            return false;
+        }
+
+        $templates = [
+            (string) get_post_meta($post_id, self::META_TITLE, true),
+            (string) get_post_meta($post_id, self::META_DESCRIPTION, true),
+            self::template_for($post_id, 'title', self::DEFAULT_TITLE),
+            self::template_for($post_id, 'description', self::DEFAULT_DESCRIPTION),
+        ];
+
+        foreach (self::custom_field_keys($templates) as $named) {
+            if (0 === strcasecmp($named, $key)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Token => value map for a term.
      *
      * The post-only tokens resolve to an empty string rather than being left
@@ -952,14 +988,49 @@ class Pattern_Resolver {
         $title = self::title($post_id);
         $description = self::description($post_id);
 
+        // The site-wide Social Title Template stands in for the SEO title on
+        // the share cards (#1807), so the Social tab previews what is shared.
+        // '' when no template is set: the editor keeps following the SEO title
+        // as it is typed.
+        $social_title = self::social_title($post_id);
+
         return [
             'seo_title' => $title,
             'meta_description' => $description,
-            'og_title' => $title,
+            'og_title' => '' !== $social_title ? $social_title : $title,
             'og_description' => $description,
-            'twitter_title' => $title,
+            'twitter_title' => '' !== $social_title ? $social_title : $title,
             'twitter_description' => $description,
+            'social_title' => $social_title,
         ];
+    }
+
+    /**
+     * A post's title from the site-wide Social Title Template, or '' (#1807).
+     *
+     * @since 2.26.2
+     *
+     * @param int $post_id Post ID.
+     * @return string
+     */
+    public static function social_title(int $post_id): string {
+        if (!class_exists('ThinkRank\\SEO\\Social_Meta_Manager')) {
+            return '';
+        }
+
+        $template = Social_Meta_Manager::title_template();
+        if ('' === $template) {
+            return '';
+        }
+
+        // The front page and the posts page are the homepage context, which
+        // keeps its own og:title (see SEO_Manager::get_social_template_title()).
+        if ('page' === get_option('show_on_front')
+            && in_array($post_id, [(int) get_option('page_on_front'), (int) get_option('page_for_posts')], true)) {
+            return '';
+        }
+
+        return trim(self::resolve_value($template, $post_id));
     }
 
     /**

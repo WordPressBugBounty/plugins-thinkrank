@@ -749,6 +749,9 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
                     'secondary_post_schemas'   => $schemas_left_behind['secondary'],
                     'schema_templates'         => $this->extract_schema_templates(),
                     'post_type_default_schema' => $this->extract_post_type_default_schema($titles),
+                    // The Article sub-type each of those uses, so a default
+                    // the migrator applies keeps it (BlogPosting, NewsArticle).
+                    'post_type_default_article_type' => $this->extract_post_type_default_article_type($titles),
                 ],
             ],
         ];
@@ -2689,9 +2692,11 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
     /**
      * Per-post-type default schema (`pt_{type}_default_rich_snippet`).
      *
-     * ThinkRank has no per-post-type default schema type, so these are
-     * reported rather than applied. "off" is not listed: it means no schema,
-     * which is nothing to lose.
+     * Captured whole. The migrator applies the types ThinkRank's Global SEO
+     * schema setting can take and reports the rest, skipping post types the
+     * site does not register: Rank Math seeds defaults for WooCommerce, Easy
+     * Digital Downloads and Web Stories types on every install. "off" is not
+     * listed: it means no schema, which is nothing to lose.
      *
      * @since 2.18.0
      * @param array $titles rank-math-options-titles.
@@ -2712,5 +2717,28 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
         }
 
         return $defaults;
+    }
+
+    /**
+     * Per-post-type Article sub-type (`pt_{type}_default_article_type`).
+     *
+     * @since 2.26.1
+     * @param array $titles rank-math-options-titles.
+     * @return array<string, string> Post type => schema.org Article type.
+     */
+    private function extract_post_type_default_article_type(array $titles): array {
+        $types = [];
+
+        foreach ($titles as $key => $value) {
+            if (!is_string($key) || !preg_match('/^pt_(.+)_default_article_type$/', $key, $match)) {
+                continue;
+            }
+            $value = trim(is_scalar($value) ? (string) $value : '');
+            if ($value !== '') {
+                $types[$match[1]] = $value;
+            }
+        }
+
+        return $types;
     }
 }

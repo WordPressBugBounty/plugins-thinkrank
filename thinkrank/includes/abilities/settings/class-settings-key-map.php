@@ -200,6 +200,7 @@ final class Settings_Key_Map {
 			'custom_url_pattern'         => self::string( __( 'Filename pattern for generated sitemaps, e.g. "sitemap-{type}.xml".', 'thinkrank' ) ),
 			'enable_styling'             => self::boolean( __( 'Whether each sitemap gets a styled HTML view for reading it in a browser. The XML crawlers read is unchanged.', 'thinkrank' ) ),
 			'ping_search_engines'        => self::boolean( __( 'Whether search engines are notified after the sitemap is regenerated.', 'thinkrank' ) ),
+			'local_sitemap_enabled'      => self::boolean( __( 'Whether local-sitemap.xml is published for the business set in Site Identity. Off leaves the business details and LocalBusiness schema in place and drops the file from the sitemap index and robots.txt.', 'thinkrank' ) ),
 
 			// How the styled sitemap looks. All four need enable_styling on.
 			'styling_logo'               => self::boolean( __( 'Whether a logo is shown above the sitemap heading. Requires enable_styling.', 'thinkrank' ) ),

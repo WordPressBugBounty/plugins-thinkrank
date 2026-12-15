@@ -882,6 +882,11 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
             'enable_styling' => true,
             'custom_url_pattern' => 'sitemap-{type}.xml',
 
+            // Publish /local-sitemap.xml for a business identity (#1821). On by
+            // default, so a site that never opens the setting keeps publishing
+            // exactly what it published before.
+            'local_sitemap_enabled' => true,
+
             // Stylesheet branding (#639). Both colours default to empty, not
             // to the stock hexes: empty means the stylesheet's own value
             // stands, so a site that never opens this screen renders exactly
@@ -1002,6 +1007,12 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
                 'title' => 'Last Generated',
                 'description' => 'Timestamp of last sitemap generation',
                 'default' => ''
+            ],
+            'local_sitemap_enabled' => [
+                'type' => 'boolean',
+                'title' => 'Publish Local Sitemap',
+                'description' => 'Publish local-sitemap.xml for the business location set in Site Identity',
+                'default' => true
             ],
             'styling_logo' => [
                 'type' => 'boolean',
@@ -5442,7 +5453,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
      */
     public function regenerate_local_sitemap(?array $settings = null): bool {
         $settings = $settings ?? $this->get_settings('site');
-        $entries  = $this->collect_local_entries();
+        $entries  = $this->collect_local_entries($settings);
 
         if (empty($entries)) {
             // Business identity was cleared — drop the file we left from
@@ -5486,13 +5497,44 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
      *
      * @since 2.9.0
      *
+     * @since 2.27.0 Also false while the site has turned the local sitemap
+     *               off (#1821).
+     *
+     * @param array|null $settings Sitemap settings (falls back to saved ones).
      * @return bool True when the local sitemap has content to publish.
      */
-    public function publishes_local_sitemap(): bool {
-        return !empty($this->collect_local_entries());
+    public function publishes_local_sitemap(?array $settings = null): bool {
+        return !empty($this->collect_local_entries($settings ?? $this->get_settings('site')));
     }
 
-    private function collect_local_entries(): array {
+    /**
+     * Has the site left the local sitemap on?
+     *
+     * A site saved before the setting existed has no value for it, and that
+     * reads as on: the local sitemap was always published, so an update must
+     * not take it away (#1821).
+     *
+     * @since 2.27.0
+     *
+     * @param array $settings Sitemap settings.
+     * @return bool
+     */
+    public static function local_sitemap_enabled(array $settings): bool {
+        if (!array_key_exists('local_sitemap_enabled', $settings)) {
+            return true;
+        }
+
+        return filter_var($settings['local_sitemap_enabled'], FILTER_VALIDATE_BOOLEAN);
+    }
+
+    private function collect_local_entries(array $settings): array {
+        // Turned off in the XML Sitemap settings (#1821). The business identity
+        // and its LocalBusiness schema stay; only the sitemap is not published,
+        // and regenerate_local_sitemap() removes our stale static copy.
+        if (!self::local_sitemap_enabled($settings)) {
+            return [];
+        }
+
         if (!class_exists('ThinkRank\\SEO\\Site_Identity_Manager')) {
             require_once THINKRANK_PLUGIN_DIR . 'includes/seo/class-site-identity-manager.php';
         }

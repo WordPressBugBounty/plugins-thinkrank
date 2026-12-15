@@ -103,6 +103,8 @@ class Snippet_Index {
 
     /**
      * Taxonomy whose term names render into titles, through `%category%`.
+     * Any other public taxonomy renders through `%taxonomy(slug)%` and, for
+     * product brands, `%brand%`; see {@see self::renders_terms()}.
      *
      * @since 2.10.0
      */
@@ -242,11 +244,11 @@ class Snippet_Index {
      * @return void
      */
     public static function before_term_edit($term_id, $taxonomy): void {
-        if (self::RENDERED_TAXONOMY !== $taxonomy) {
+        if (!self::renders_terms($taxonomy)) {
             return;
         }
 
-        $term = get_term((int) $term_id, self::RENDERED_TAXONOMY);
+        $term = get_term((int) $term_id, (string) $taxonomy);
         if ($term instanceof \WP_Term) {
             self::$term_names_before[(int) $term_id] = (string) $term->name;
         }
@@ -271,7 +273,7 @@ class Snippet_Index {
      * @return void
      */
     public static function after_term_edit($term_id, $tt_id, $taxonomy): void {
-        if (self::RENDERED_TAXONOMY !== $taxonomy) {
+        if (!self::renders_terms($taxonomy)) {
             return;
         }
 
@@ -279,12 +281,41 @@ class Snippet_Index {
         $before  = self::$term_names_before[$term_id] ?? null;
         unset(self::$term_names_before[$term_id]);
 
-        $term = get_term($term_id, self::RENDERED_TAXONOMY);
+        $term = get_term($term_id, (string) $taxonomy);
         if (null !== $before && $term instanceof \WP_Term && (string) $term->name === $before) {
             return;
         }
 
         self::bump_generation();
+    }
+
+    /**
+     * Whether a taxonomy's term names can render into a title or description.
+     *
+     * `%category%` reads categories. `%taxonomy(slug)%` reads any public
+     * taxonomy, and `%brand%` the product brand one, so renaming a tag or a
+     * brand changes the titles that name it without saving any post (#1828).
+     * Which posts name which taxonomy is not known here: a per-post title can
+     * name one too, so every public taxonomy counts. A taxonomy that is not
+     * public never renders.
+     *
+     * @since 2.26.2
+     *
+     * @param string|mixed $taxonomy Taxonomy.
+     * @return bool
+     */
+    private static function renders_terms($taxonomy): bool {
+        if (self::RENDERED_TAXONOMY === $taxonomy) {
+            return true;
+        }
+
+        if (!is_string($taxonomy) || '' === $taxonomy) {
+            return false;
+        }
+
+        $registered = get_taxonomy($taxonomy);
+
+        return is_object($registered) && !empty($registered->public);
     }
 
     /**
@@ -358,6 +389,15 @@ class Snippet_Index {
         // Our own entry is written here too; reacting to it would delete what
         // was just built.
         if (in_array($meta_key, self::WATCHED_META, true)) {
+            self::mark_post_stale($object_id);
+            return;
+        }
+
+        // A title or description built from `%customfield(key)%` renders the
+        // field's current value, and an integration can change that field
+        // without saving the post, so the stored flags and duplicate keys
+        // would keep describing the old value (#1828).
+        if (is_string($meta_key) && Pattern_Resolver::reads_custom_field((int) $object_id, $meta_key)) {
             self::mark_post_stale($object_id);
         }
     }

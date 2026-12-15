@@ -3,7 +3,7 @@
  *
  * The running experiment and recent results. An experiment starts from the
  * page's editor, where the title lives; this screen is where to see how they
- * are going. Pro adds concurrent experiments, auto-apply, history and
+ * are going. Pro adds auto-apply, history and
  * suggestions of pages worth testing through `thinkrank.analytics.titleExperimentsTab`.
  *
  * @package
@@ -380,14 +380,10 @@ const TitleExperimentsTab = ({ onNavigate }) => {
 						illustration={<AuditHistoryIllustration />}
 						title={__('Experiments at scale', 'thinkrank')}
 						description={__(
-							'Free runs one experiment at a time with one new title. Pro tests your top pages at once, finds the ones worth testing, and keeps every result.',
+							'Pro finds the pages worth testing, keeps the winning title for you, and keeps every result.',
 							'thinkrank'
 						)}
 						features={[
-							__(
-								'Up to 25 experiments at once, up to four titles each',
-								'thinkrank'
-							),
 							__(
 								'Pages worth testing: high impressions, low clicks for their position',
 								'thinkrank'

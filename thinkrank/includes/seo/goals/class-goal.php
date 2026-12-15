@@ -31,6 +31,12 @@ if (!defined('ABSPATH')) {
 final class Goal {
 
     /**
+     * Query args that pick the page and section. A link's params never set
+     * them: they come from its page, tab, section and item.
+     */
+    private const ROUTE_PARAMS = ['page', 'tab', 'nav_section', 'nav_item'];
+
+    /**
      * WordPress core screens a goal may link to.
      *
      * @var string[]
@@ -62,7 +68,7 @@ final class Goal {
      *     @type string   $title    Short imperative. Required.
      *     @type string   $why      Why it matters, one or two sentences.
      *     @type string[] $how      Steps, plain language.
-     *     @type array    $link     Where it is fixed: ['section' => nav section, 'item' => nav item], or ['page' => SPA page id, 'tab' => optional tab].
+     *     @type array    $link     Where it is fixed: ['section' => nav section, 'item' => nav item], or ['page' => SPA page id, 'tab' => optional tab], with optional 'params' the destination reads to show the affected items.
      *     @type string   $severity One of SEVERITIES.
      *     @type string   $effort   One of EFFORTS.
      *     @type int      $count    Items affected (0 when not countable).
@@ -155,7 +161,7 @@ final class Goal {
      * Keep only the link keys the SPA understands.
      *
      * @param array $link Raw link.
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
     private static function link(array $link): array {
         $out = [];
@@ -169,6 +175,27 @@ final class Goal {
         // tagline). Only the screens listed here, never a free-form URL.
         if (isset($link['screen']) && in_array((string) $link['screen'], self::CORE_SCREENS, true)) {
             $out['screen'] = (string) $link['screen'];
+        }
+
+        // Query args the destination reads to open on the affected items,
+        // such as Bulk Snippets' snippet_issue and snippet_type (#1804).
+        // Keys and values are slugs, and the keys that pick the page stay
+        // the link's own.
+        if (isset($link['params']) && is_array($link['params'])) {
+            $params = [];
+            foreach ($link['params'] as $key => $value) {
+                $key = sanitize_key((string) $key);
+                if ('' === $key || in_array($key, self::ROUTE_PARAMS, true) || !is_scalar($value)) {
+                    continue;
+                }
+                $value = sanitize_key((string) $value);
+                if ('' !== $value) {
+                    $params[$key] = $value;
+                }
+            }
+            if ([] !== $params) {
+                $out['params'] = $params;
+            }
         }
 
         return $out;

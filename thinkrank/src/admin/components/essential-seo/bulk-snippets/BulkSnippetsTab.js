@@ -45,6 +45,7 @@ import SearchPreview from '../../common/SearchPreview';
 import notify from '../../../utils/notify';
 import { navigate } from '../../../utils/router';
 import logger from '../../../../shared/utils/logger';
+import { GOAL_NAVIGATE_EVENT } from '../../goals/goalLink';
 import {
 	ISSUES,
 	PER_PAGE,
@@ -52,6 +53,8 @@ import {
 	writeFilters,
 	changedFields,
 	mergeSuggestion,
+	inheritedValue,
+	shownValue,
 	capRun,
 	clampPage,
 	pageItems,
@@ -286,6 +289,49 @@ const BulkSnippetsTab = () => {
 		setFilters((f) => ({ ...f, page: 1, ...patch }));
 		return true;
 	};
+
+	// A goal's Fix it link while this tab is already open: apply the link's
+	// filters through the same guard as any other filter change (#1804). A
+	// tab that mounts reads them from the URL itself.
+	const changeFiltersRef = useRef(changeFilters);
+	changeFiltersRef.current = changeFilters;
+	const filtersRef = useRef(filters);
+	filtersRef.current = filters;
+	useEffect(() => {
+		const handler = (event) => {
+			if (event.detail?.item !== 'bulk-snippets') {
+				return;
+			}
+			const current = filtersRef.current;
+			// The link's own params, not the URL: a link without a filter (a
+			// goal with nothing left to fix) opens the whole post type rather
+			// than whatever filter the URL still carries.
+			const params = event.detail?.params || {};
+			const next = {
+				postType: postTypeSlugs.includes(params.snippet_type)
+					? params.snippet_type
+					: current.postType,
+				issue: ISSUES.includes(params.snippet_issue)
+					? params.snippet_issue
+					: '',
+				status: 'publish',
+				search: '',
+			};
+			if (changeFiltersRef.current(next)) {
+				setSearchDraft('');
+				return;
+			}
+			// Refused (unsaved edits kept, or an AI run holds the list): the
+			// link already wrote its params to the URL, so put back the
+			// filters still on screen, or a reload shows a different list.
+			const href = writeFilters(window.location.href, current);
+			if (href !== window.location.href) {
+				window.history.replaceState(window.history.state, '', href);
+			}
+		};
+		window.addEventListener(GOAL_NAVIGATE_EVENT, handler);
+		return () => window.removeEventListener(GOAL_NAVIGATE_EVENT, handler);
+	}, [postTypeSlugs]);
 
 	// Back to the whole post type. The draft has to go back with the filter,
 	// or the debounce puts the search term straight back a moment later.
@@ -595,6 +641,8 @@ const BulkSnippetsTab = () => {
 			/>
 
 			<Card padding={false}>
+				{/* Where a goal's Fix it link brings the page (#1804). */}
+				<span data-goal-target="bulk-snippets" aria-hidden="true" />
 				<SectionHeader
 					title={__('Bulk Snippets', 'thinkrank')}
 					description={__(
@@ -916,16 +964,16 @@ const BulkSnippetsTab = () => {
 						siteTitle={window.thinkrankAdmin?.siteName || ''}
 						faviconURL={window.thinkrankAdmin?.faviconUrl || ''}
 						permalink={focusedRow.permalink}
-						title={
-							(edits[focusedRow.post_id]?.title ??
-								focusedRow.title) ||
-							focusedRow.effective_title
-						}
-						description={
-							(edits[focusedRow.post_id]?.description ??
-								focusedRow.description) ||
-							focusedRow.effective_description
-						}
+						title={shownValue(
+							focusedRow,
+							edits[focusedRow.post_id],
+							'title'
+						)}
+						description={shownValue(
+							focusedRow,
+							edits[focusedRow.post_id],
+							'description'
+						)}
 					/>
 				</Card>
 			)}
@@ -1441,14 +1489,14 @@ export const SnippetRow = ({
 					rows={1}
 					value={value('title')}
 					// An empty field inherits the template; show what it renders.
-					placeholder={row.effective_title}
+					placeholder={inheritedValue(row, 'title')}
 					disabled={disabled}
 					onFocus={onFocus}
 					onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
 					onChange={(e) => onEdit('title', e.target.value)}
 				/>
 				<FieldCounter
-					value={value('title') || row.effective_title}
+					value={shownValue(row, edit, 'title')}
 					max={limits.title_max}
 				/>
 			</td>
@@ -1465,13 +1513,13 @@ export const SnippetRow = ({
 					id={`tr-snippet-description-${row.post_id}`}
 					rows={2}
 					value={value('description')}
-					placeholder={row.effective_description}
+					placeholder={inheritedValue(row, 'description')}
 					disabled={disabled}
 					onFocus={onFocus}
 					onChange={(e) => onEdit('description', e.target.value)}
 				/>
 				<FieldCounter
-					value={value('description') || row.effective_description}
+					value={shownValue(row, edit, 'description')}
 					max={limits.description_max}
 				/>
 			</td>

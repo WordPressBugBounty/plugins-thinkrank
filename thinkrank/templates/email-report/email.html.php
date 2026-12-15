@@ -14,11 +14,9 @@
  *    support <style> blocks. Anything that must render reliably is inline.
  *  - Tables for outer layout — most reliable across clients (especially
  *    older Outlook versions).
- *  - The header logo, logo link, header background, intro, footer, extra CSS
- *    and dashboard link are slots filled through the
- *    `thinkrank_email_report_payload` filter. A header background turns the
- *    logo row into a coloured band. Extra CSS goes into a <style> tag; CSS
- *    support varies across email clients.
+ *  - This layout is fixed: it has no branding slots. An add-on that wants a
+ *    different email supplies its own layout file through the
+ *    `thinkrank_email_report_layout` filter (#1827).
  *
  * @var array $payload
  *
@@ -46,12 +44,8 @@ $payload         = isset($payload) && is_array($payload) ? $payload : [];
 $site_title      = (string) ($payload['site_title'] ?? '');
 $site_url        = (string) ($payload['site_url'] ?? '');
 $header_logo     = (string) ($payload['header_logo'] ?? '');
-$header_bg       = (string) ($payload['header_bg'] ?? '');
-$logo_link       = (string) ($payload['logo_link'] ?? '');
-$intro_text      = (string) ($payload['intro_text'] ?? '');
 $sections_html   = (string) ($payload['sections_html'] ?? '');
 $footer_text     = (string) ($payload['footer_text'] ?? '');
-$additional_css  = (string) ($payload['additional_css'] ?? '');
 $cta_url         = (string) ($payload['cta_url'] ?? '');
 $settings_url    = (string) ($payload['settings_url'] ?? '');
 $frequency_label = (string) ($payload['frequency_label'] ?? '');
@@ -66,23 +60,12 @@ $muted  = Email_Report_Html::MUTED;
 $canvas = Email_Report_Html::CANVAS;
 $brand  = Email_Report_Html::PRIMARY;
 
-// Logo row. With a Pro header background it becomes a coloured band and the
-// right-hand label goes white; otherwise it sits straight on the canvas.
-$band          = $header_bg !== '';
-$header_style  = $band
-    ? 'padding:18px 24px;background:' . esc_attr($header_bg) . ';border-radius:14px;'
-    : 'padding:0 4px;';
-$label_color   = $band ? '#ffffff' : $muted;
-
+// Logo row, straight on the canvas.
 $logo_img = $header_logo !== ''
     ? '<img src="' . esc_url($header_logo) . '" alt="' . esc_attr($site_title !== '' ? $site_title : 'ThinkRank') . '" height="32" style="display:block;border:0;max-height:32px;width:auto;" />'
-    : '<span style="' . $font . 'font-size:20px;font-weight:800;letter-spacing:-0.02em;color:' . ($band ? '#ffffff' : $ink) . ';">'
+    : '<span style="' . $font . 'font-size:20px;font-weight:800;letter-spacing:-0.02em;color:' . $ink . ';">'
         . esc_html($site_title !== '' ? $site_title : 'ThinkRank')
         . '</span>';
-
-if ($logo_link !== '') {
-    $logo_img = '<a href="' . esc_url($logo_link) . '" style="text-decoration:none;">' . $logo_img . '</a>';
-}
 
 $preheader = $not_connected
     ? sprintf(
@@ -104,11 +87,6 @@ $preheader = $not_connected
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="color-scheme" content="light" />
     <title><?php echo esc_html($site_title); ?></title>
-    <?php if ($additional_css !== '') : ?>
-        <style type="text/css">
-            <?php echo esc_html($additional_css); ?>
-        </style>
-    <?php endif; ?>
 </head>
 <body style="margin:0;padding:0;background:<?php echo esc_attr($canvas); ?>;-webkit-font-smoothing:antialiased;">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;"><?php echo esc_html($preheader); ?></div>
@@ -119,11 +97,11 @@ $preheader = $not_connected
 
                     <tr>
                         <td style="padding:0 0 20px 0;">
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="<?php echo $header_style; ?>">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:0 4px;">
                                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
                                     <td valign="middle"><?php echo $logo_img; ?></td>
                                     <?php if ($frequency_label !== '') : ?>
-                                        <td align="right" valign="middle" style="<?php echo $font; ?>font-size:12px;color:<?php echo esc_attr($label_color); ?>;white-space:nowrap;"><?php echo esc_html($frequency_label); ?></td>
+                                        <td align="right" valign="middle" style="<?php echo $font; ?>font-size:12px;color:<?php echo esc_attr($muted); ?>;white-space:nowrap;"><?php echo esc_html($frequency_label); ?></td>
                                     <?php endif; ?>
                                 </tr></table>
                             </td></tr></table>
@@ -147,10 +125,6 @@ $preheader = $not_connected
                                 </div>
                             </td>
                         </tr>
-                    <?php endif; ?>
-
-                    <?php if ($intro_text !== '') : ?>
-                        <?php echo Email_Report_Renderer::card('<div style="' . $font . 'font-size:15px;line-height:1.6;color:' . $ink . ';">' . wp_kses_post(wpautop($intro_text)) . '</div>', 'tr-email-intro'); ?>
                     <?php endif; ?>
 
                     <?php echo $sections_html; ?>

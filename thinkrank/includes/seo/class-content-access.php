@@ -53,9 +53,16 @@ final class Content_Access {
      * Version 2: an answer for a builder's page carries the description cut
      * from the visitor's render.
      *
+     * Version 3: a render away from the post's page runs inside the post's
+     * own query, so a restriction that acts only on that page acts here too.
+     * A version 2 answer measured on a view is kept, since that render did
+     * not change. An answer also says whether the render holds every video
+     * the stored body names (`media`); one without it is measured again the
+     * first time a video is asked about.
+     *
      * @var int
      */
-    private const VERSION = 2;
+    private const VERSION = 3;
 
     /**
      * Most fragment answers kept per post.
@@ -218,7 +225,10 @@ final class Content_Access {
      * @return string
      */
     private static function rendered_description(\WP_Post $post, string $refused, int $words): string {
-        if ([] === self::builder_words($post)) {
+        // Asked from inside a render, which has no answer yet. Away from the
+        // page a render now runs as the post's page, so this would otherwise
+        // read as a view and start a second one.
+        if (self::$measuring || [] === self::builder_words($post)) {
             return '';
         }
 
@@ -249,7 +259,7 @@ final class Content_Access {
         if (count((array) ($state['alts'] ?? [])) < self::MAX_ITEMS) {
             $state['alts'][$key] = $description;
 
-            if ($on_view || empty($state['view'])) {
+            if ($on_view || (empty($state['view']) && !empty($render['page']))) {
                 update_post_meta((int) $post->ID, self::META_KEY, $state);
             }
         }
@@ -328,6 +338,27 @@ final class Content_Access {
     }
 
     /**
+     * Whether a logged-out visitor is served this video on the post's page.
+     *
+     * A video is asked about apart from an image, because the stored body
+     * can read as whole without it: an address on a line of its own carries
+     * no words, so a restricted section holding only a player leaves every
+     * word of the body in the visitor's render. It is looked for by what
+     * names it wherever it is printed: the video ID for YouTube and Vimeo,
+     * the file name for a hosted file.
+     *
+     * @since 2.26.2
+     *
+     * @param \WP_Post $post  Post the video was found in.
+     * @param string   $url   Player or file URL.
+     * @param bool     $force See sees_text().
+     * @return bool
+     */
+    public static function sees_media(\WP_Post $post, string $url, bool $force = false): bool {
+        return self::sees($post, 'media', $url, $force);
+    }
+
+    /**
      * Whether a logged-out visitor reads the whole stored body.
      *
      * For readers that take more than a fragment from the body.
@@ -340,6 +371,31 @@ final class Content_Access {
      */
     public static function sees_all(\WP_Post $post, bool $force = false): bool {
         return self::sees($post, 'all', '', $force);
+    }
+
+    /**
+     * Whether this request has used up its time for renders away from a view.
+     *
+     * Past the budget every unknown answer reads as not seen, so a document
+     * built from those answers is incomplete. A caller that caches what it
+     * builds asks this, and keeps an incomplete build only briefly.
+     *
+     * @since 2.26.2
+     *
+     * @return bool
+     */
+    public static function is_over_budget(): bool {
+        $default = (function_exists('wp_doing_cron') && wp_doing_cron()) || (defined('WP_CLI') && WP_CLI) ? 20.0 : 3.0;
+
+        /**
+         * Filter the seconds one request may spend rendering posts it is
+         * not a view of, to learn what a visitor reads.
+         *
+         * @since 2.21.4
+         *
+         * @param float $seconds Budget in seconds.
+         */
+        return self::$spent >= (float) apply_filters('thinkrank_content_access_budget', $default);
     }
 
     /**
@@ -362,7 +418,7 @@ final class Content_Access {
      * Answer one question about one post.
      *
      * @param \WP_Post $post     Post.
-     * @param string   $kind     'text', 'rendered', 'image' or 'all'.
+     * @param string   $kind     'text', 'rendered', 'image', 'media' or 'all'.
      * @param string   $fragment Text or URL; unused for 'all'.
      * @param bool     $force    Measure outside a front-end request.
      * @return bool
@@ -394,7 +450,7 @@ final class Content_Access {
         // Nothing the_content could withhold. A builder that keeps the page
         // outside post_content does not print it through that filter either,
         // so a render of the stored column would describe another page.
-        $body = 'rendered' === $kind ? (string) $post->post_content : wp_strip_all_tags((string) $post->post_content);
+        $body = 'rendered' === $kind || 'media' === $kind ? (string) $post->post_content : wp_strip_all_tags((string) $post->post_content);
         if ('' === trim($body) || '' !== Builder_Content::superseding_content($post)) {
             return true;
         }
@@ -410,8 +466,13 @@ final class Content_Access {
         $state   = self::state($post, $on_view);
         $key     = 'all' === $kind ? '' : md5($kind . ':' . $fragment);
 
+        // An answer stored before videos were looked at cannot vouch for one.
+        if ('media' === $kind && null !== $state && !array_key_exists('media', $state)) {
+            $state = null;
+        }
+
         if (null !== $state) {
-            if (!empty($state['full']) && 'rendered' !== $kind) {
+            if (self::vouches($state, $kind)) {
                 return true;
             }
             if ('all' === $kind) {
@@ -419,6 +480,9 @@ final class Content_Access {
             }
             if (isset($state['items'][$key])) {
                 return (bool) $state['items'][$key];
+            }
+            if (!$on_view && isset($state['away'][$key])) {
+                return (bool) $state['away'][$key];
             }
         }
 
@@ -452,29 +516,61 @@ final class Content_Access {
                 'at'    => time(),
                 'view'  => $on_view,
                 'full'  => self::is_full($post, $render) || self::is_builders_page($post, $render),
+                'media' => self::holds_media($post, $render),
                 'items' => [],
             ];
         }
 
-        $answer = !empty($state['full']) && 'rendered' !== $kind;
-        if (!$answer && 'all' !== $kind) {
-            $answer = 'image' === $kind
-                ? self::html_has_image($render['html'], $fragment)
-                : self::words_hold($render['words'], $fragment);
+        // An answer measured away from the post's page never joins the ones
+        // measured on it: a restriction may not act here, and a view would
+        // then trust it. It is kept apart instead, for the next question
+        // asked away from the page, so a sitemap does not render the post
+        // again on every build.
+        $store = $on_view || empty($state['view']);
 
-            if (count($state['items']) < self::MAX_ITEMS) {
-                $state['items'][$key] = $answer;
+        $answer = self::vouches($state, $kind);
+        if (!$answer && 'all' !== $kind) {
+            if ('image' === $kind) {
+                $answer = self::html_has_image($render['html'], $fragment);
+            } elseif ('media' === $kind) {
+                $answer = self::html_has_media($render['html'], $fragment);
+            } else {
+                $answer = self::words_hold($render['words'], $fragment);
+            }
+
+            $slot = $store ? 'items' : 'away';
+            if (count((array) ($state[$slot] ?? [])) < self::MAX_ITEMS) {
+                $state[$slot][$key] = $answer;
+                $store              = true;
             }
         }
 
-        // An answer measured away from the post's page never joins the ones
-        // measured on it: a restriction may not act here, and a view would
-        // then trust it.
-        if ($on_view || empty($state['view'])) {
+        // One rendered without the post's page at all is not stored, so a
+        // later view or render measures it properly.
+        if ($store && ($on_view || !empty($render['page']))) {
             update_post_meta($id, self::META_KEY, $state);
         }
 
         return $answer;
+    }
+
+    /**
+     * Whether a stored answer settles a question without its fragment.
+     *
+     * A render holding the whole body answers for any text or image taken
+     * from it. Words only a render prints are always looked for, and a video
+     * only when the render also holds every video the body names.
+     *
+     * @param array<string, mixed> $state Stored answers.
+     * @param string               $kind  Kind of question.
+     * @return bool
+     */
+    private static function vouches(array $state, string $kind): bool {
+        if (empty($state['full']) || 'rendered' === $kind) {
+            return false;
+        }
+
+        return 'media' !== $kind || !empty($state['media']);
     }
 
     /**
@@ -605,8 +701,9 @@ final class Content_Access {
             return null;
         }
 
+        $version = (int) ($state['v'] ?? 0);
         if (
-            self::VERSION !== (int) ($state['v'] ?? 0)
+            (self::VERSION !== $version && !(2 === $version && !empty($state['view'])))
             || self::version_key($post) !== (string) ($state['key'] ?? '')
             || !isset($state['full'], $state['items'])
             || !is_array($state['items'])
@@ -758,7 +855,7 @@ final class Content_Access {
      *
      * @param \WP_Post $post    Post.
      * @param bool     $on_view Whether this request is a view of the post.
-     * @return array{html:string, words:array<string,int>}|null
+     * @return array{html:string, words:array<string,int>, page:bool}|null
      */
     private static function render(\WP_Post $post, bool $on_view): ?array {
         $memo = self::render_key($post);
@@ -767,20 +864,8 @@ final class Content_Access {
             return self::$renders[$memo];
         }
 
-        if (!$on_view) {
-            $default = (function_exists('wp_doing_cron') && wp_doing_cron()) || (defined('WP_CLI') && WP_CLI) ? 20.0 : 3.0;
-
-            /**
-             * Filter the seconds one request may spend rendering posts it is
-             * not a view of, to learn what a visitor reads.
-             *
-             * @since 2.21.4
-             *
-             * @param float $seconds Budget in seconds.
-             */
-            if (self::$spent >= (float) apply_filters('thinkrank_content_access_budget', $default)) {
-                return null;
-            }
+        if (!$on_view && self::is_over_budget()) {
+            return null;
         }
 
         $started  = microtime(true);
@@ -796,11 +881,21 @@ final class Content_Access {
         $user     = function_exists('get_current_user_id') ? (int) get_current_user_id() : 0;
         $switched = 0 !== $user && function_exists('wp_set_current_user');
 
-        // A restriction written for a theme often acts only inside the main
-        // loop. On a view of the post this is the main query, so the render
-        // says so, the way the template's own call will.
+        // A restriction written for a theme often acts only on the post's own
+        // page: inside the main loop, when is_singular() holds, or for the
+        // queried object. On a view of the post this is the main query, so
+        // the render says so, the way the template's own call will.
         $query   = $on_view && isset($GLOBALS['wp_query']) && is_object($GLOBALS['wp_query']) ? $GLOBALS['wp_query'] : null;
         $in_loop = null !== $query && property_exists($query, 'in_the_loop') ? $query->in_the_loop : null;
+
+        // Anywhere else (cron, the admin, a list page) the render gets the
+        // post's own query as the main query for its duration, so the same
+        // restriction acts as it does on the page (#1810).
+        $had_query = array_key_exists('wp_query', $GLOBALS);
+        $had_main  = array_key_exists('wp_the_query', $GLOBALS);
+        $old_query = $had_query ? $GLOBALS['wp_query'] : null;
+        $old_main  = $had_main ? $GLOBALS['wp_the_query'] : null;
+        $as_page   = $on_view;
 
         self::$measuring = true;
         $html            = '';
@@ -814,6 +909,21 @@ final class Content_Access {
             }
             if (null !== $in_loop) {
                 $query->in_the_loop = true;
+            }
+            if (!$on_view) {
+                $page = self::page_query($post);
+                if (null !== $page) {
+                    $page->in_the_loop = true;
+                    // phpcs:disable WordPress.WP.GlobalVariablesOverride.Prohibited -- the post's own query for the render; restored in the finally below.
+                    $GLOBALS['wp_query']     = $page;
+                    $GLOBALS['wp_the_query'] = $page;
+                    // phpcs:enable WordPress.WP.GlobalVariablesOverride.Prohibited
+                    $as_page = true;
+                } elseif (self::is_posts_page($post)) {
+                    // A visitor never gets the posts page itself, only the
+                    // blog, so a render without its page is the right answer.
+                    $as_page = true;
+                }
             }
 
             // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- entering the loop deliberately; restored in the finally below.
@@ -833,6 +943,18 @@ final class Content_Access {
             if (null !== $in_loop) {
                 $query->in_the_loop = $in_loop;
             }
+            // phpcs:disable WordPress.WP.GlobalVariablesOverride.Prohibited -- putting back the request's own queries.
+            if ($had_query) {
+                $GLOBALS['wp_query'] = $old_query;
+            } else {
+                unset($GLOBALS['wp_query']);
+            }
+            if ($had_main) {
+                $GLOBALS['wp_the_query'] = $old_main;
+            } else {
+                unset($GLOBALS['wp_the_query']);
+            }
+            // phpcs:enable WordPress.WP.GlobalVariablesOverride.Prohibited
             if ($switched) {
                 wp_set_current_user($user);
             }
@@ -857,9 +979,95 @@ final class Content_Access {
         self::$renders[$memo] = [
             'html'  => $html,
             'words' => array_count_values(self::words($html)),
+            'page'  => $as_page,
         ];
 
         return self::$renders[$memo];
+    }
+
+    /**
+     * The post's own query, as a logged-out visitor's request for its page
+     * builds it, or null for the posts page.
+     *
+     * The post's status is named, because core gives a logged-out visitor a
+     * scheduled or draft post only when the query asks for its status, and
+     * an answer stored while a post is scheduled stands after it publishes.
+     *
+     * `suppress_filters` keeps the SQL filters out, but `parse_query`,
+     * `pre_get_posts` and `posts_pre_query` still run, and a multilingual
+     * or visibility plugin can use them to send the query to another post or
+     * to none. The render would then have no page, a restriction that acts
+     * only there would stay off, and the caller would publish from that. So
+     * when core's query does not come back with this post, the query is made
+     * to describe the post's page by hand: the restriction is asked the
+     * question either way.
+     *
+     * ThinkRank Pro keeps a copy of this in `Post_Context::page_query()`;
+     * change the two together.
+     *
+     * @param \WP_Post $post Post.
+     * @return \WP_Query|null
+     */
+    private static function page_query(\WP_Post $post): ?\WP_Query {
+        if (!class_exists('WP_Query') || self::is_posts_page($post)) {
+            return null;
+        }
+
+        $id   = (int) $post->ID;
+        $type = (string) $post->post_type;
+        $args = [
+            'post_status'      => (string) $post->post_status,
+            'suppress_filters' => true,
+            'no_found_rows'    => true,
+        ];
+
+        if ('page' === $type) {
+            $args['page_id'] = $id;
+        } elseif ('attachment' === $type) {
+            $args['attachment_id'] = $id;
+        } else {
+            $args['p']         = $id;
+            $args['post_type'] = $type;
+        }
+
+        try {
+            $query = new \WP_Query($args);
+            $found = $query->post ?? null;
+
+            if (is_object($found) && (int) ($found->ID ?? 0) === $id) {
+                return $query;
+            }
+
+            $query                    = new \WP_Query();
+            $query->query             = $args;
+            $query->query_vars        = $args;
+            $query->posts             = [$post];
+            $query->post              = $post;
+            $query->post_count        = 1;
+            $query->found_posts       = 1;
+            $query->queried_object    = $post;
+            $query->queried_object_id = $id;
+            $query->is_singular       = true;
+            $query->is_page           = 'page' === $type;
+            $query->is_single         = 'page' !== $type;
+            $query->is_attachment     = 'attachment' === $type;
+
+            return $query;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether the post is the page set to list the blog.
+     *
+     * @param \WP_Post $post Post.
+     * @return bool
+     */
+    private static function is_posts_page(\WP_Post $post): bool {
+        return 'page' === (string) $post->post_type
+            && function_exists('get_option')
+            && (int) get_option('page_for_posts') === (int) $post->ID;
     }
 
     /**
@@ -968,6 +1176,105 @@ final class Content_Access {
         $name = basename($path);
 
         return '' !== $name && false !== stripos(html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $name);
+    }
+
+    /**
+     * What names each video in a text, wherever a page prints it.
+     *
+     * The video ID for YouTube and Vimeo, since an address on a line of its
+     * own becomes a player whose address is another one, and the file name
+     * for a hosted file, which a CDN keeps while it rewrites the host.
+     *
+     * @param string $text Stored body, markup or a single URL.
+     * @return string[]
+     */
+    private static function media_names(string $text): array {
+        // A builder prints its settings as JSON, with every slash escaped.
+        $text  = str_replace('\\/', '/', html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $names = [];
+
+        if (preg_match_all('~(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^"\'\s]*&)?v=|embed/|v/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})~i', $text, $found)) {
+            $names = array_merge($names, $found[1]);
+        }
+        if (preg_match_all('~(?:player\.)?vimeo\.com/(?:video/)?(\d+)~i', $text, $found)) {
+            $names = array_merge($names, $found[1]);
+        }
+        if (preg_match_all('~[^\s"\'<>\[\]=,]+\.(?:mp4|m4v|webm|ogv|mov)(?=[?#"\'\s<>\[\],]|$)~i', $text, $found)) {
+            foreach ($found[0] as $url) {
+                $names[] = basename((string) wp_parse_url($url, PHP_URL_PATH));
+            }
+        }
+
+        return array_values(array_unique(array_filter($names, static fn($name): bool => '' !== (string) $name)));
+    }
+
+    /**
+     * Whether the visitor's markup carries a video.
+     *
+     * A URL that names no video the way media_names() reads one is looked
+     * for by its file name, like an image.
+     *
+     * @param string $html Visitor's render.
+     * @param string $url  Player or file URL.
+     * @return bool
+     */
+    private static function html_has_media(string $html, string $url): bool {
+        $names = self::media_names($url);
+        if ([] === $names) {
+            return self::html_has_image($html, $url);
+        }
+
+        $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        foreach ($names as $name) {
+            if (!self::holds_name($html, (string) $name)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether decoded markup holds what names a video.
+     *
+     * A Vimeo ID is only digits, so it must not be part of a longer number:
+     * a longer ID, a timestamp, a pixel count.
+     *
+     * @param string $html Decoded markup.
+     * @param string $name Video ID or file name.
+     * @return bool
+     */
+    private static function holds_name(string $html, string $name): bool {
+        if (ctype_digit($name)) {
+            return 1 === preg_match('~(?<!\d)' . preg_quote($name, '~') . '(?!\d)~', $html);
+        }
+
+        return false !== stripos($html, $name);
+    }
+
+    /**
+     * Whether the visitor's render holds every video the stored body names.
+     *
+     * @param \WP_Post                                        $post   Post.
+     * @param array{html:string, words:array<string,int>} $render Visitor render.
+     * @return bool
+     */
+    private static function holds_media(\WP_Post $post, array $render): bool {
+        $content = (string) $post->post_content;
+
+        // The common case, before any pattern runs.
+        if (false === stripos($content, 'youtu') && false === stripos($content, 'vimeo') && !preg_match('~\.(?:mp4|m4v|webm|ogv|mov)\b~i', $content)) {
+            return true;
+        }
+
+        $html = html_entity_decode((string) $render['html'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        foreach (self::media_names($content) as $name) {
+            if (!self::holds_name($html, (string) $name)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -507,6 +507,7 @@ abstract class Abstract_SEO_Manager implements SEO_Manager_Interface {
         'title_template', 'description_template',
         'alt_format', 'title_format', 'caption_format',
         'subject_template',
+        'og_title_template',
     ];
 
     /**

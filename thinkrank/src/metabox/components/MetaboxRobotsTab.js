@@ -19,15 +19,10 @@ import {
 } from '@wordpress/components';
 import RobotMetaSettings from '../../admin/components/essential-seo/RobotMetaSettings';
 import Select from '../../admin/components/ui/Select';
-
-const DEFAULT_ROBOTS = {
-	index: true,
-	noindex: false,
-	nofollow: false,
-	noarchive: false,
-	noimageindex: false,
-	nosnippet: false,
-};
+import {
+	normalizeRobots,
+	hasIndexConflict,
+} from '../../admin/components/essential-seo/robotsFlags';
 
 const DEFAULT_ADVANCED = {
 	snippet_enabled: true,
@@ -46,7 +41,8 @@ const MetaboxRobotsTab = ({
 	description,
 	noindexNotice,
 }) => {
-	const robots = { ...DEFAULT_ROBOTS, ...(robotsMeta || {}) };
+	const robots = normalizeRobots(robotsMeta);
+	const indexConflict = hasIndexConflict(robotsMeta);
 	const advanced = { ...DEFAULT_ADVANCED, ...(advancedRobotsMeta || {}) };
 
 	const setRobots = (next) => onChange({ robotsMeta: next });
@@ -93,6 +89,19 @@ const MetaboxRobotsTab = ({
 
 				{robotsEnabled && (
 					<div className="tr-p-4">
+						{indexConflict && (
+							<Notice
+								status="warning"
+								isDismissible={false}
+								className="thinkrank-robots-index-conflict"
+								style={{ marginBottom: '16px' }}
+							>
+								{__(
+									'Both Index and No Index were saved for this post. Search engines are told No Index, so only No Index is shown. Save the post to keep it that way, or tick Index to allow indexing.',
+									'thinkrank'
+								)}
+							</Notice>
+						)}
 						<RobotMetaSettings
 							values={robots}
 							onChange={setRobots}

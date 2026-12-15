@@ -18,6 +18,10 @@ import KeywordUsageNotice from '../KeywordUsageNotice';
 import SerpPreview from '../SerpPreview';
 import VariableTags from '../ui/VariableTags';
 import { resolvePattern } from '../../utils/resolvePattern';
+import {
+	DESCRIPTION_RECOMMENDED_LENGTH,
+	descriptionLengthWarning,
+} from '../../utils/descriptionLength';
 import TitleExperimentCard from '../TitleExperimentCard';
 import CustomFieldStatus from '../ui/CustomFieldStatus';
 
@@ -160,6 +164,11 @@ const GeneralPanel = ({
 	const resolvedDescription = formData.thinkrank_meta_description
 		? resolvePattern(formData.thinkrank_meta_description, patternVariables)
 		: patternPreviews.meta_description || '';
+	// Only a description typed here is printed past the recommendation; an
+	// inherited one is shortened on the page.
+	const descriptionWarning = formData.thinkrank_meta_description
+		? descriptionLengthWarning(resolvedDescription)
+		: '';
 
 	return (
 		<div className="tr-flex tr-flex-col tr-gap-4">
@@ -227,15 +236,21 @@ const GeneralPanel = ({
 					counter={
 						<CharacterCounter
 							value={resolvedDescription}
-							max={160}
+							max={DESCRIPTION_RECOMMENDED_LENGTH}
 						/>
+					}
+					help={
+						descriptionWarning && (
+							<span className="tr-text-warning">
+								{descriptionWarning}
+							</span>
+						)
 					}
 				>
 					<Textarea
 						id="thinkrank_meta_description"
 						disabled={locked}
 						rows="3"
-						maxLength="160"
 						value={formData.thinkrank_meta_description}
 						onChange={(e) =>
 							onFieldChange(

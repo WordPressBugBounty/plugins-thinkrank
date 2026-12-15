@@ -129,23 +129,26 @@ class Update_Robots_Meta_Settings extends Ability_Base {
 			);
 		}
 
-		$merged = wp_parse_args( (array) get_option( self::OPTION, [] ), self::DEFAULTS );
-		$found  = false;
+		$stored = wp_parse_args( (array) get_option( self::OPTION, [] ), self::DEFAULTS );
+		$patch  = [];
 
 		foreach ( array_keys( self::DEFAULTS ) as $key ) {
 			if ( array_key_exists( $key, $settings ) ) {
-				$merged[ $key ] = (bool) $settings[ $key ];
-				$found          = true;
+				$patch[ $key ] = (bool) $settings[ $key ];
 			}
 		}
 
-		if ( ! $found ) {
+		if ( empty( $patch ) ) {
 			return new \WP_Error(
 				'thinkrank_no_valid_robots_meta_setting_keys',
 				__( 'No valid robots meta setting keys were provided.', 'thinkrank' ),
 				[ 'status' => 400 ]
 			);
 		}
+
+		// Index and No Index are one choice: the flag sent decides the pair, as
+		// on the Global Robots Meta screen, so both are never stored on (#1820).
+		$merged = \ThinkRank\SEO\Robots_Flags::apply_patch( $stored, $patch );
 
 		// update_option() answers false both when the value is already stored
 		// and when the write failed; only the second is a failure.

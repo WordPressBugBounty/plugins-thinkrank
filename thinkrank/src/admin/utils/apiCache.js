@@ -92,6 +92,12 @@ const TTL_RULES = [
 	// plugin update on the Plugins screen, the nightly run, its alerts. A cached
 	// overview hid the queued check and new runs for five minutes.
 	['/thinkrank-pro/v1/regression-guard', 0],
+	// Pro's Link Report rows are written by the link checker's cron runs, the
+	// rescan that follows a post save, WP-CLI and MCP, none of which purges
+	// this browser's cache. A cached copy kept Refresh and a page reload on the
+	// old rows, counts and reasons for five minutes. The read is a local
+	// table query (#1866).
+	['/thinkrank-pro/v1/broken-links', 0],
 	// The duplicate tag report changes when the analyzer's one-click fix or
 	// the update-duplicate-tag-guard ability flips a switch, neither of which
 	// purges this browser's cache (#733).

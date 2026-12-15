@@ -59,6 +59,13 @@ class Snapshot_Migrator {
     private array $settings_notices = [];
 
     /**
+     * How many posts with staged schema a chunk result names (#1803).
+     *
+     * @since 2.26.2
+     */
+    private const SCHEMA_STAGED_SAMPLE = 20;
+
+    /**
      * Canonical field → ThinkRank meta key mapping.
      * This map grows as ThinkRank adds features.
      */
@@ -149,6 +156,9 @@ class Snapshot_Migrator {
         // Baidu alongside the Pinterest one that was already handled — so the
         // bucket no longer holds anything unapplied, and cleanup unblocks.
         'webmaster_tools',
+        // The Article sub-type beside post_type_default_schema. It is applied
+        // with that bucket and holds nothing of its own to lose.
+        'post_type_default_article_type',
         // Applied by migrate_woocommerce_settings() (#1478, thinkrank-pro#481).
         // pro_woocommerce only while Pro is active; a cleanup without Pro
         // removes a few switches, never content.
@@ -160,6 +170,14 @@ class Snapshot_Migrator {
         'no_category_base',
         // Applied by migrate_site_identity() (#886).
         'robots_txt',
+        // Squirrly (#1756): applied by migrate_legacy_sitemaps() and
+        // migrate_external_links(); the last two are informational and
+        // reported by report_behaviours_not_carried().
+        'legacy_sitemaps',
+        'legacy_sitemap_feeds',
+        'external_links',
+        'not_found_redirect',
+        'skipped_redirect_rules',
         'feed',
         // Applied by migrate_markdown_for_ai() into ThinkRank Pro (#886).
         // Without Pro it has no home, but neither is anything lost: cleanup
@@ -203,6 +221,27 @@ class Snapshot_Migrator {
      * back, and a "successful" restore that silently kept the current values
      * would be the opposite of what was asked for.
      */
+    /**
+     * Option holding the source sitemap file names to redirect (#1756).
+     *
+     * Read on the front end by SEO_Manager::redirect_legacy_sitemap_requests(),
+     * which names the same option, so this class need not load there.
+     *
+     * @since 2.26.2
+     */
+    public const LEGACY_SITEMAPS_OPTION = 'thinkrank_legacy_sitemap_files';
+
+    /**
+     * Option holding the source's plain-permalink sitemap names (#1756).
+     *
+     * Squirrly's `?sq_feed=<key>` values, which are its `sq_sitemap` keys and
+     * differ from the file names above (`sitemap-post` for
+     * `sitemap-posts.xml`). Read by the same front-end redirect.
+     *
+     * @since 2.26.2
+     */
+    public const LEGACY_SITEMAP_FEEDS_OPTION = 'thinkrank_legacy_sitemap_feeds';
+
     public const CONFLICT_SKIP = 'skip';
     public const CONFLICT_OVERWRITE = 'overwrite';
 
@@ -306,6 +345,7 @@ class Snapshot_Migrator {
         // Posts given a schema type (and possibly its fields) in the editor,
         // and posts whose source schema had no ThinkRank equivalent (#1286).
         $schema_staged = 0;
+        $schema_staged_posts = [];
         $schema_unsupported = [];
         // Records where ThinkRank already held a different value for a field
         // the source also has. An import never overwrites, so the source's
@@ -342,6 +382,11 @@ class Snapshot_Migrator {
 
             $record_had_writes = false;
             $record_kept = [];
+            // Whether this run wrote the post's schema type, and its form
+            // fields, so the import only asks for a review of schema it
+            // actually staged (#1803).
+            $schema_type_written = false;
+            $schema_fields_written = false;
             $unwritten_before = self::unwritten_total($unwritten);
 
             // Collect focus keywords (primary + secondary) to seed the Pro
@@ -409,6 +454,9 @@ class Snapshot_Migrator {
 
                     update_post_meta($object_id, $thinkrank_key, wp_slash($value));
                     $record_had_writes = true;
+                    if ($canonical_key === 'schema_type') {
+                        $schema_type_written = true;
+                    }
                 } elseif ($object_type === 'term') {
                     $existing = get_term_meta($object_id, $thinkrank_key, true);
                     if ($existing !== '' && $existing !== false && $existing !== null) {
@@ -463,22 +511,36 @@ class Snapshot_Migrator {
             // form so an imported review renders once deployed.
             if ($object_type === 'post' && $this->migrate_review_schema($object_id, $data, $record)) {
                 $record_had_writes = true;
+                $schema_fields_written = true;
             }
 
             // VideoObject schema form data (post meta only). Seeds the metabox
             // Video form so an imported video schema renders once deployed.
             if ($object_type === 'post' && $this->migrate_video_schema($object_id, $data, $record)) {
                 $record_had_writes = true;
+                $schema_fields_written = true;
             }
 
             // Product and Event schema form data (post meta only, #1286).
             if ($object_type === 'post' && $this->migrate_schema_form_fields($object_id, $data, $record)) {
                 $record_had_writes = true;
+                $schema_fields_written = true;
             }
 
             if ($object_type === 'post') {
-                if (!empty($data['schema_type'])) {
+                // Staged schema waits in the post's Schema tab until it is
+                // deployed. A post that kept its own ThinkRank schema type had
+                // nothing staged, so it is not listed for review (#1803).
+                if ($schema_type_written || $schema_fields_written) {
                     $schema_staged++;
+                    if (count($schema_staged_posts) < self::SCHEMA_STAGED_SAMPLE) {
+                        $schema_staged_posts[] = [
+                            'id'         => $object_id,
+                            'title'      => $this->object_label('post', $object_id),
+                            'edit_url'   => (string) get_edit_post_link($object_id, 'raw'),
+                            'has_fields' => $schema_fields_written,
+                        ];
+                    }
                 }
                 foreach ((array) ($record['extended']['unsupported_schema_types'] ?? []) as $unsupported_type) {
                     if (is_string($unsupported_type) && $unsupported_type !== '') {
@@ -601,6 +663,9 @@ class Snapshot_Migrator {
             // only once deployed from that post (#1286). Counted so the import
             // can say so, alongside the types it could not take at all.
             'schema_staged'      => $schema_staged,
+            // The first of those posts, so the import can link each one
+            // (#1803). `has_fields` is false when only the type was copied.
+            'schema_staged_posts' => $schema_staged_posts,
             'schema_unsupported' => $schema_unsupported,
             // Records that kept a ThinkRank value the source disagreed with,
             // and which fields, so the run is not reported as clean (#1773).
@@ -641,18 +706,32 @@ class Snapshot_Migrator {
      */
     private function object_label(string $object_type, int $object_id): string {
         if ($object_type === 'post') {
-            return (string) get_the_title($object_id);
+            return self::plain_label((string) get_the_title($object_id));
         }
         if ($object_type === 'term') {
             $term = get_term($object_id);
-            return $term instanceof \WP_Term ? (string) $term->name : '';
+            return $term instanceof \WP_Term ? self::plain_label((string) $term->name) : '';
         }
         if ($object_type === 'user') {
             $user = get_userdata($object_id);
-            return $user ? (string) $user->display_name : '';
+            return $user ? self::plain_label((string) $user->display_name) : '';
         }
 
         return '';
+    }
+
+    /**
+     * A label as plain text for the import screen.
+     *
+     * get_the_title() returns texturized HTML (`&#8217;`, `&#038;`) and term
+     * names are stored with `&amp;`. The screen prints the label as text, so
+     * the entities showed literally in the list of posts to review (#1803).
+     *
+     * @param string $label Label as WordPress returns it.
+     * @return string Plain-text label.
+     */
+    private static function plain_label(string $label): string {
+        return trim(html_entity_decode(wp_strip_all_tags($label), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     /**
@@ -2395,6 +2474,18 @@ class Snapshot_Migrator {
             }
         }
 
+        // Per-post-type default schema, into the Global SEO schema type. Runs
+        // before schema_not_imported() so the report names only what is left.
+        if (!empty($extended['post_type_default_schema']) && is_array($extended['post_type_default_schema'])) {
+            $article_types = $extended['post_type_default_article_type'] ?? [];
+            if ($this->migrate_post_type_default_schema(
+                $extended['post_type_default_schema'],
+                is_array($article_types) ? $article_types : []
+            )) {
+                $processed++;
+            }
+        }
+
         // Per-taxonomy and blog-index noindex, into the Content Type Matrix.
         if ($this->migrate_archive_noindex($extended)) {
             $processed++;
@@ -2502,6 +2593,17 @@ class Snapshot_Migrator {
             $processed++;
         }
 
+        // Squirrly's site-wide behaviours (#1756): its sitemap file names
+        // redirect to ThinkRank's sitemap, its external-link rewriting moves
+        // into External Links, and what has no ThinkRank home is reported.
+        if ($this->migrate_legacy_sitemaps($extended)) {
+            $processed++;
+        }
+        if ($this->migrate_external_links($extended)) {
+            $processed++;
+        }
+        $this->report_behaviours_not_carried($extended);
+
         return array_merge([
             'status'    => 'complete',
             'message'   => sprintf('Migrated %d settings groups', $processed) . self::describe_unwritten($unwritten),
@@ -2534,6 +2636,11 @@ class Snapshot_Migrator {
         foreach (self::SCHEMA_REPORT_BUCKETS as $key) {
             $value = $extended[$key] ?? null;
             if (empty($value) || !is_array($value)) {
+                continue;
+            }
+            // The same remainder cleanup counts, so the two never disagree.
+            $value = $this->unapplied_remainder($key, $value);
+            if (empty($value)) {
                 continue;
             }
             // Custom schemas have a home when ThinkRank Pro is active.
@@ -2588,7 +2695,7 @@ class Snapshot_Migrator {
             return false;
         }
 
-        $manager = new \ThinkRank\SEO\Site_Identity_Manager();
+        $manager = $this->site_identity_manager();
         $current = $manager->get_settings('site');
 
         // ThinkRank default seeds — only overwrite a value the user has not changed.
@@ -2703,7 +2810,19 @@ class Snapshot_Migrator {
         // a file the user already wrote here is never replaced (#886).
         $robots_txt = $extended['robots_txt'] ?? [];
         if (is_array($robots_txt)) {
-            $set('robots_txt_content', trim((string) ($robots_txt['content'] ?? '')));
+            $source_robots = trim((string) ($robots_txt['content'] ?? ''));
+            $set('robots_txt_content', $source_robots);
+
+            // Kept the robots.txt already written here: say so, or the
+            // source's rules stop with the source plugin unnoticed (#1756).
+            $current_robots = trim((string) ($current['robots_txt_content'] ?? ''));
+            if ($source_robots !== '' && !array_key_exists('robots_txt_content', $updates)
+                && $current_robots !== $source_robots) {
+                $this->settings_notices[] = [
+                    'key'     => 'robots_txt_kept',
+                    'message' => __('The plugin you migrated from served its own robots.txt rules. ThinkRank already has a robots.txt, so it was kept and those rules were not imported. Compare them under Crawling & AI Indexing, Robots.txt before you deactivate that plugin.', 'thinkrank'),
+                ];
+            }
         }
 
         // The "appeared first on" feed backlink (extended.feed.source_link).
@@ -2781,6 +2900,16 @@ class Snapshot_Migrator {
 
         if (!empty($updates) && $manager->save_settings('site', null, $updates)) {
             $wrote = true;
+
+            // save_settings() stores the imported robots.txt body but leaves a
+            // physical robots.txt as it was, and the web server serves that
+            // file without running PHP. The sitemap build later in the
+            // migration does not resync it either, so the imported rules were
+            // in the editor but not served until robots.txt was saved again
+            // (#1756).
+            if (array_key_exists('robots_txt_content', $updates)) {
+                $this->refresh_physical_robots_txt();
+            }
         }
 
         if (!empty($local_updates) && $manager->save_settings('site', null, $local_updates)) {
@@ -2788,6 +2917,38 @@ class Snapshot_Migrator {
         }
 
         return $wrote;
+    }
+
+    /**
+     * Site Identity manager, overridable in tests.
+     *
+     * @since 2.26.2
+     * @return \ThinkRank\SEO\Site_Identity_Manager
+     */
+    protected function site_identity_manager() {
+        return new \ThinkRank\SEO\Site_Identity_Manager();
+    }
+
+    /**
+     * Bring a physical robots.txt in step with the robots.txt settings.
+     *
+     * A no-op unless the file is ThinkRank's, robots.txt management is on and
+     * the body differs. Overridable in tests.
+     *
+     * @since 2.26.2
+     * @return void
+     */
+    protected function refresh_physical_robots_txt(): void {
+        if (!class_exists('ThinkRank\\SEO\\Site_Identity_Manager')) {
+            return;
+        }
+
+        try {
+            \ThinkRank\SEO\Site_Identity_Manager::refresh_robots_txt_file();
+        } catch (\Throwable $e) {
+            // Non-fatal: the settings are saved, and the next robots.txt save
+            // or sitemap rebuild writes the file.
+        }
     }
 
     /**
@@ -4105,7 +4266,7 @@ class Snapshot_Migrator {
                     $buckets[] = [
                         'key'   => 'settings.' . $key,
                         'label' => (string) self::extended_bucket_label($key),
-                        'count' => self::schema_bucket_count($key, $value),
+                        'count' => self::schema_bucket_count($key, $this->unapplied_remainder($key, $value)),
                     ];
                     continue;
                 }
@@ -4301,13 +4462,18 @@ class Snapshot_Migrator {
      * `taxonomy_settings` and `post_type_archive_settings` carry a `noindex`
      * and converted `title_template` / `description_template` per context
      * that are applied, beside images and source-syntax templates that are
-     * not. Any other bucket is returned whole.
+     * not. `post_type_default_schema` keeps only the defaults ThinkRank does
+     * not already emit (post_type_default_schema_left_behind()). Any other
+     * bucket is returned whole.
      *
      * @param string $key   Extended bucket key
      * @param array  $value Bucket contents
      * @return array The unapplied part
      */
     private function unapplied_remainder(string $key, array $value): array {
+        if ($key === 'post_type_default_schema') {
+            return $this->post_type_default_schema_left_behind($value);
+        }
         if ($key !== 'taxonomy_settings' && $key !== 'post_type_archive_settings') {
             return $value;
         }
@@ -4724,6 +4890,32 @@ class Snapshot_Migrator {
 
         $saved = empty($updates) ? false : $manager->save_settings('site', null, $updates);
 
+        // A content type the source listed and this site already took out of
+        // its own sitemap stays out (the write above is non-destructive). Say
+        // so, or the owner reads the missing archives as a failed import (#1756).
+        $kept_out = [];
+        $labels = [
+            'include_posts'      => __('posts', 'thinkrank'),
+            'include_pages'      => __('pages', 'thinkrank'),
+            'include_categories' => __('category archives', 'thinkrank'),
+            'include_tags'       => __('tag archives', 'thinkrank'),
+        ];
+        foreach ($labels as $key => $label) {
+            if (!empty($sitemap[$key]) && empty(array_merge($current, $updates)[$key])) {
+                $kept_out[] = $label;
+            }
+        }
+        if (!empty($sitemap['enabled']) && !empty($kept_out)) {
+            $this->settings_notices[] = [
+                'key'     => 'sitemap_types_kept_out',
+                'message' => sprintf(
+                    /* translators: %s: comma-separated content types, such as "category archives, tag archives" */
+                    __('The plugin you migrated from listed %s in its sitemap. Your ThinkRank sitemap was already set to leave them out, so that setting was kept. Turn them on under Crawling & AI Indexing, XML Sitemap if you want them listed.', 'thinkrank'),
+                    implode(', ', $kept_out)
+                ),
+            ];
+        }
+
         // Generate the physical sitemap files now so the sitemap is live
         // immediately after import. ThinkRank serves static files that otherwise
         // only appear on the next content change or a manual "Generate", whereas
@@ -4741,6 +4933,164 @@ class Snapshot_Migrator {
         }
 
         return $saved;
+    }
+
+    /**
+     * Remember the sitemap file names the source plugin published (#1756).
+     *
+     * Crawlers keep requesting a source's own sitemap names (Squirrly's
+     * `sitemap-posts.xml`, `sitemap-categories.xml`, ...) long after it is
+     * gone. SEO_Manager::redirect_legacy_sitemap_requests() sends any of these
+     * that would 404 to ThinkRank's sitemap. The list is kept after the
+     * snapshot is cleaned up, because the crawlers do not stop then either.
+     *
+     * @since 2.26.2
+     * @param array $extended Canonical settings `extended` payload
+     * @return bool True when a new name was stored
+     */
+    private function migrate_legacy_sitemaps(array $extended): bool {
+        $files = [];
+        foreach ((array) ($extended['legacy_sitemaps'] ?? []) as $name) {
+            $name = is_string($name) ? basename(trim($name)) : '';
+            if (preg_match('/^[A-Za-z0-9_-]+\.xml$/', $name)) {
+                $files[] = $name;
+            }
+        }
+
+        // The `?sq_feed=<key>` values the source answered on plain permalinks.
+        $feeds = [];
+        foreach ((array) ($extended['legacy_sitemap_feeds'] ?? []) as $feed) {
+            $feed = is_string($feed) ? trim($feed) : '';
+            if (preg_match('/^[A-Za-z0-9_-]+$/', $feed)) {
+                $feeds[] = $feed;
+            }
+        }
+
+        $wrote = false;
+
+        $merged = $this->merge_legacy_sitemap_names(get_option(self::LEGACY_SITEMAPS_OPTION, []), $files);
+        if (null !== $merged && update_option(self::LEGACY_SITEMAPS_OPTION, $merged, false)) {
+            $wrote = true;
+        }
+
+        $merged = $this->merge_legacy_sitemap_names(get_option(self::LEGACY_SITEMAP_FEEDS_OPTION, []), $feeds);
+        if (null !== $merged && update_option(self::LEGACY_SITEMAP_FEEDS_OPTION, $merged, false)) {
+            $wrote = true;
+        }
+
+        return $wrote;
+    }
+
+    /**
+     * Add names to a stored legacy sitemap list.
+     *
+     * @since 2.26.2
+     * @param mixed    $stored The option as stored.
+     * @param string[] $names  Validated names to add.
+     * @return string[]|null The list to store, or null when nothing is new.
+     */
+    private function merge_legacy_sitemap_names($stored, array $names): ?array {
+        if (empty($names)) {
+            return null;
+        }
+
+        $stored = is_array($stored) ? array_values(array_filter($stored, 'is_string')) : [];
+        $merged = array_values(array_unique(array_merge($stored, $names)));
+
+        return $merged === $stored ? null : $merged;
+    }
+
+    /**
+     * Carry the source's external-link rewriting into External Links (#1756).
+     *
+     * Non-destructive like the other settings migrations: each switch is
+     * written only while ThinkRank still holds its default (off), and the
+     * exception list only while it is empty. A source that had a switch off
+     * never turns one off here.
+     *
+     * @since 2.26.2
+     * @param array $extended Canonical settings `extended` payload
+     * @return bool True if any value was written
+     */
+    private function migrate_external_links(array $extended): bool {
+        $source = $extended['external_links'] ?? [];
+        if (empty($source) || !is_array($source) || !class_exists('ThinkRank\\SEO\\External_Links_Manager')) {
+            return false;
+        }
+
+        $manager = $this->external_links_manager();
+        $current = $manager->get_settings('site');
+
+        $updates = [];
+        foreach (['nofollow_external', 'open_external_in_new_tab'] as $key) {
+            if (!empty($source[$key]) && empty($current[$key])) {
+                $updates[$key] = true;
+            }
+        }
+
+        $exceptions = $manager->normalize_exceptions($source['exceptions'] ?? []);
+        if (!empty($updates) && !empty($exceptions)
+            && empty($manager->normalize_exceptions($current['external_link_exceptions'] ?? []))) {
+            $updates['external_link_exceptions'] = $exceptions;
+        }
+
+        if (empty($updates)) {
+            return false;
+        }
+
+        return (bool) $manager->save_settings('site', 0, array_merge($current, $updates));
+    }
+
+    /**
+     * External Links manager, overridable in tests.
+     *
+     * @since 2.26.2
+     * @return \ThinkRank\SEO\External_Links_Manager
+     */
+    protected function external_links_manager() {
+        return new \ThinkRank\SEO\External_Links_Manager();
+    }
+
+    /**
+     * Name the source behaviours that have no ThinkRank home (#1756).
+     *
+     * They are not data, but a site owner who removes the source plugin loses
+     * them, so the migration says so instead of finishing as if everything
+     * carried over.
+     *
+     * @since 2.26.2
+     * @param array $extended Canonical settings `extended` payload
+     * @return void
+     */
+    private function report_behaviours_not_carried(array $extended): void {
+        $target = trim((string) ($extended['not_found_redirect']['target'] ?? ''));
+        if ($target !== '') {
+            $this->settings_notices[] = [
+                'key'     => 'not_found_redirect',
+                'message' => sprintf(
+                    /* translators: %s: URL the source plugin sent visitors of missing pages to */
+                    __('The plugin you migrated from sent visitors who reached a missing page to %s. ThinkRank shows your theme\'s 404 page instead, which search engines handle better. To keep sending a missing URL somewhere, add a redirect for it under Redirections.', 'thinkrank'),
+                    esc_url_raw($target)
+                ),
+            ];
+        }
+
+        $skipped = (int) ($extended['skipped_redirect_rules'] ?? 0);
+        if ($skipped > 0) {
+            $this->settings_notices[] = [
+                'key'     => 'skipped_redirect_rules',
+                'message' => sprintf(
+                    /* translators: %d: number of redirect rules that were not imported */
+                    _n(
+                        '%d redirect rule in the plugin you migrated from serves a 404 or passes the request through, rather than redirecting to a URL. ThinkRank has no rule of that kind, so it was not imported.',
+                        '%d redirect rules in the plugin you migrated from serve a 404 or pass the request through, rather than redirecting to a URL. ThinkRank has no rule of that kind, so they were not imported.',
+                        $skipped,
+                        'thinkrank'
+                    ),
+                    $skipped
+                ),
+            ];
+        }
     }
 
     /**
@@ -4784,6 +5134,165 @@ class Snapshot_Migrator {
         }
 
         return $manager->save_settings('site', null, $updates);
+    }
+
+    /**
+     * Rank Math default schema slugs ThinkRank's Global SEO schema setting can
+     * take, as the settings it stores. `product` is deliberately absent: the
+     * front end already emits Product for every type a store registers, and
+     * writing it for any other type would publish a Product with no offers.
+     *
+     * @since 2.26.1
+     * @var array<string, array{schema_type: string, media_type: string}>
+     */
+    private const DEFAULT_SCHEMA_MAP = [
+        'article' => ['schema_type' => 'Article', 'media_type' => ''],
+        'video'   => ['schema_type' => 'Media', 'media_type' => 'VideoObject'],
+    ];
+
+    /**
+     * The Global SEO schema each Rank Math default slug is emitted as, for
+     * telling whether ThinkRank already publishes it. Keyed by Rank Math's
+     * schema slug, not by post type.
+     *
+     * @since 2.26.1
+     * @var array<string, array{schema_type: string, media_type: string}>
+     */
+    private const DEFAULT_SCHEMA_EMITTED_AS = [
+        'article' => ['schema_type' => 'Article', 'media_type' => ''],
+        'product' => ['schema_type' => 'Product', 'media_type' => ''],
+        'video'   => ['schema_type' => 'Media', 'media_type' => 'VideoObject'],
+    ];
+
+    /**
+     * Article sub-types the Global SEO setting accepts besides the plain one.
+     *
+     * @since 2.26.1
+     * @var string[]
+     */
+    private const DEFAULT_ARTICLE_TYPES = ['Article', 'BlogPosting', 'NewsArticle'];
+
+    /**
+     * The schema ThinkRank emits for a post type, as the front end decides it.
+     *
+     * @since 2.26.1
+     * @param string $post_type Post type slug.
+     * @return array{schema_type: string, article_type: string, media_type: string}
+     */
+    private function emitted_schema_type(string $post_type): array {
+        if (!class_exists('ThinkRank\\Frontend\\Global_SEO_Schema_Output')) {
+            require_once THINKRANK_PLUGIN_DIR . 'includes/frontend/class-global-seo-schema-output.php';
+        }
+
+        return (new \ThinkRank\Frontend\Global_SEO_Schema_Output())->effective_schema_type($post_type);
+    }
+
+    /**
+     * Whether ThinkRank already emits the schema a source default names.
+     *
+     * Compared by family: Rank Math's Article on posts is ThinkRank's
+     * BlogPosting, which is the same entity to a search engine.
+     *
+     * @since 2.26.1
+     * @param string $post_type Post type slug.
+     * @param string $slug      Rank Math default schema slug.
+     * @return bool
+     */
+    private function default_schema_is_emitted(string $post_type, string $slug): bool {
+        $expected = self::DEFAULT_SCHEMA_EMITTED_AS[$slug] ?? null;
+        if ($expected === null) {
+            return false;
+        }
+
+        $emitted = $this->emitted_schema_type($post_type);
+
+        return $emitted['schema_type'] === $expected['schema_type']
+            && ($expected['media_type'] === '' || $emitted['media_type'] === $expected['media_type']);
+    }
+
+    /**
+     * The per-post-type default schema an import has not carried over.
+     *
+     * The one predicate behind the import report and the cleanup warning, so
+     * the two cannot disagree. A post type the site does not register drops
+     * out: Rank Math seeds `product`, `download` and `web-story` defaults on
+     * every install, and with no such post type there is nothing to publish
+     * and nothing to lose. So does a type ThinkRank already emits.
+     *
+     * @since 2.26.1
+     * @param array $defaults Post type => Rank Math schema slug.
+     * @return array<string, string> The part still provided only by the source.
+     */
+    private function post_type_default_schema_left_behind(array $defaults): array {
+        $left = [];
+
+        foreach ($defaults as $post_type => $slug) {
+            $post_type = (string) $post_type;
+            $slug      = strtolower(trim(is_scalar($slug) ? (string) $slug : ''));
+            if ($slug === '' || $slug === 'off' || $slug === 'none' || !post_type_exists($post_type)) {
+                continue;
+            }
+            if ($this->default_schema_is_emitted($post_type, $slug)) {
+                continue;
+            }
+            $left[$post_type] = $slug;
+        }
+
+        return $left;
+    }
+
+    /**
+     * Apply a source's per-post-type default schema to ThinkRank's Global SEO
+     * schema setting (`thinkrank_global_seo_settings[<post type>]`).
+     *
+     * Non-destructive, like migrate_post_type_settings(): a post type with a
+     * schema type already saved in ThinkRank is left alone, and a default
+     * ThinkRank already emits is not written, since restating it would pin
+     * the post type to today's default. Only the types in DEFAULT_SCHEMA_MAP
+     * are written; the rest stay in the report.
+     *
+     * @since 2.26.1
+     * @param array $defaults      Post type => Rank Math schema slug.
+     * @param array $article_types Post type => Rank Math Article sub-type.
+     * @return bool True if any value was written.
+     */
+    private function migrate_post_type_default_schema(array $defaults, array $article_types): bool {
+        $global_seo = get_option('thinkrank_global_seo_settings', []);
+        $global_seo = is_array($global_seo) ? $global_seo : [];
+        $updated    = false;
+
+        foreach ($this->post_type_default_schema_left_behind($defaults) as $post_type => $slug) {
+            if (!isset(self::DEFAULT_SCHEMA_MAP[$slug])) {
+                continue;
+            }
+            if (!\ThinkRank\SEO\Global_SEO_Post_Types::is_allowed($post_type)) {
+                continue;
+            }
+            $existing = is_array($global_seo[$post_type] ?? null) ? $global_seo[$post_type] : [];
+            if (!empty($existing['schema_type'])) {
+                continue;
+            }
+
+            $article_type = '';
+            if ($slug === 'article') {
+                $article_type = (string) ($article_types[$post_type] ?? '');
+                if (!in_array($article_type, self::DEFAULT_ARTICLE_TYPES, true)) {
+                    $article_type = 'Article';
+                }
+            }
+
+            $existing['schema_type']  = self::DEFAULT_SCHEMA_MAP[$slug]['schema_type'];
+            $existing['article_type'] = $article_type;
+            $existing['media_type']   = self::DEFAULT_SCHEMA_MAP[$slug]['media_type'];
+            $global_seo[$post_type]   = $existing;
+            $updated                  = true;
+        }
+
+        if ($updated) {
+            update_option('thinkrank_global_seo_settings', $global_seo);
+        }
+
+        return $updated;
     }
 
     /**

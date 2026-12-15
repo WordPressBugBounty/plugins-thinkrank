@@ -67,6 +67,22 @@ final class Email_Report_Scheduler {
      *   4. Otherwise → generate.
      */
     public function on_tick(): void {
+        /**
+         * Stand this scheduler down.
+         *
+         * An add-on that schedules the report itself (its own cadence, its
+         * own due check, hooked on the same cron event) returns true, and
+         * this tick does nothing. The plugin's schedule is fixed and is not
+         * otherwise adjustable (#1827).
+         *
+         * @since 2.26.2
+         *
+         * @param bool $handled True when another scheduler owns the report.
+         */
+        if (true === apply_filters('thinkrank_email_report_pre_tick', false)) {
+            return;
+        }
+
         $config = $this->config->get();
         if (empty($config['enabled'])) {
             return;

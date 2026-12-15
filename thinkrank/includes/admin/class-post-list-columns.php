@@ -222,6 +222,11 @@ class Post_List_Columns {
             // esc_attr() then carried into the field verbatim.
             'effective_title' => \ThinkRank\Core\Seo_Text::as_displayed($meta_title),
             'effective_description' => \ThinkRank\Core\Seo_Text::as_displayed($meta_description),
+            // What a cleared Quick Edit field falls back to (#1829). Only
+            // resolved again when a custom value is saved; otherwise it is the
+            // effective value above.
+            'inherited_title' => \ThinkRank\Core\Seo_Text::as_displayed('' === $seo_title_raw ? $meta_title : \ThinkRank\SEO\Pattern_Resolver::effective_value('', $post_id, 'title')),
+            'inherited_description' => \ThinkRank\Core\Seo_Text::as_displayed('' === $meta_description_raw ? $meta_description : \ThinkRank\SEO\Pattern_Resolver::effective_value('', $post_id, 'description')),
             'pillar_content' => $this->is_link_suggestions_enabled(get_post_type($post_id)) && get_post_meta($post_id, '_thinkrank_pillar_content', true) === '1',
         ];
     }
@@ -535,6 +540,8 @@ class Post_List_Columns {
                         data-meta-description="<?php echo esc_attr($seo_data['meta_description_raw']); ?>"
                         data-effective-title="<?php echo esc_attr($seo_data['effective_title']); ?>"
                         data-effective-description="<?php echo esc_attr($seo_data['effective_description']); ?>"
+                        data-inherited-title="<?php echo esc_attr($seo_data['inherited_title']); ?>"
+                        data-inherited-description="<?php echo esc_attr($seo_data['inherited_description']); ?>"
                         data-focus-keywords="<?php echo esc_attr($seo_data['focus_keyword_value']); ?>"
                         data-edit-link="<?php echo esc_url(get_edit_post_link($post_id, 'raw') ?? ''); ?>"
                         data-locked="<?php echo esc_attr(class_exists(\ThinkRank\SEO\Experiments\Title_Experiments::class) && \ThinkRank\SEO\Experiments\Title_Experiments::locks((int) $post_id) ? '1' : '0'); ?>"

@@ -1281,6 +1281,33 @@ const SitemapGeneration = () => {
 									disabled={!settings.enabled}
 								/>
 							</div>
+							<div className="tr-pt-6">
+								<Toggle
+									id="local-sitemap-enabled"
+									label={__(
+										'Publish Local Sitemap',
+										'thinkrank'
+									)}
+									description={__(
+										'Publish local-sitemap.xml for the business set in Site Identity. Turning it off keeps your business details and LocalBusiness schema',
+										'thinkrank'
+									)}
+									// A site saved before this setting existed
+									// has no value, and that means on (#1821).
+									checked={
+										settings.local_sitemap_enabled ===
+											undefined ||
+										!!settings.local_sitemap_enabled
+									}
+									onChange={(value) =>
+										handleSettingChange(
+											'local_sitemap_enabled',
+											value
+										)
+									}
+									disabled={!settings.enabled}
+								/>
+							</div>
 						</Container>
 					</Card>
 

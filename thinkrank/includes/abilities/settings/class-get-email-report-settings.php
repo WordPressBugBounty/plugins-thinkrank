@@ -117,7 +117,7 @@ class Get_Email_Report_Settings extends Ability_Base {
 		}
 
 		return [
-			'config'    => $manager->config()->get(),
+			'config'    => $manager->config()->describe(),
 			'next_run'  => $manager->scheduler()->next_run_iso(),
 			'sections'  => $manager->registry()->describe_for_ui(),
 			'readiness' => $manager->data_provider()->readiness(),

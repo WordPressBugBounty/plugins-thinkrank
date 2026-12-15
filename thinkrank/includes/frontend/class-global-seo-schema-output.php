@@ -706,6 +706,29 @@ class Global_SEO_Schema_Output {
     }
 
     /**
+     * The schema type this class emits for a post type: the saved setting, or
+     * the built-in default when nothing is saved.
+     *
+     * The importer asks this to decide whether a source plugin's per-post-type
+     * default schema is already covered, so the answer comes from the same
+     * merge the front end uses rather than a second copy of the defaults.
+     *
+     * @since 2.26.1
+     * @param string $post_type Post type slug.
+     * @return array{schema_type: string, article_type: string, media_type: string}
+     *               Empty strings when the post type gets no schema.
+     */
+    public function effective_schema_type(string $post_type): array {
+        $settings = $this->get_global_seo_settings($post_type);
+
+        return [
+            'schema_type'  => (string) ($settings['schema_type'] ?? ''),
+            'article_type' => (string) ($settings['article_type'] ?? ''),
+            'media_type'   => (string) ($settings['media_type'] ?? ''),
+        ];
+    }
+
+    /**
      * Get Global SEO settings for a specific post type
      *
      * @since 1.0.0

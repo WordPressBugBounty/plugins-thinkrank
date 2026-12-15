@@ -9,6 +9,7 @@
 
 import { __ } from '@wordpress/i18n';
 import { CheckboxControl, Tooltip } from '@wordpress/components';
+import { normalizeRobots } from './robotsFlags';
 
 /**
  * Robot Meta Settings Component
@@ -18,16 +19,9 @@ import { CheckboxControl, Tooltip } from '@wordpress/components';
  * @param {Function} props.onChange Callback when a value changes
  */
 const RobotMetaSettings = ({ values, onChange }) => {
-	// Default values if not provided
-	const settings = {
-		index: true,
-		noindex: false,
-		nofollow: false,
-		noarchive: false,
-		noimageindex: false,
-		nosnippet: false,
-		...values,
-	};
+	// Default values if not provided. Index and No Index are one choice, so a
+	// stored pair with both on shows No Index only, as the page prints (#1820).
+	const settings = normalizeRobots(values);
 
 	const handleChange = (key, value) => {
 		const newSettings = {

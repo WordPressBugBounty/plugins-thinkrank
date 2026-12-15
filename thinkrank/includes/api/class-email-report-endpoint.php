@@ -100,7 +100,7 @@ final class Email_Report_Endpoint extends WP_REST_Controller {
         }
 
         return new WP_REST_Response([
-            'config'    => $manager->config()->get(),
+            'config'    => $manager->config()->describe(),
             'sections'  => $manager->registry()->describe_for_ui(),
             'next_run'  => $manager->scheduler()->next_run_iso(),
             'readiness' => $manager->data_provider()->readiness(),
@@ -124,7 +124,8 @@ final class Email_Report_Endpoint extends WP_REST_Controller {
             $input['enabled'] = (bool) $request->get_param('enabled');
         }
 
-        $saved = $manager->config()->save($input);
+        $manager->config()->save($input);
+        $saved = $manager->config()->describe();
 
         return new WP_REST_Response([
             'success'   => true,

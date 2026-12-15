@@ -155,10 +155,19 @@ class Update_Global_Settings extends Ability_Base {
 		$merged   = $existing;
 		foreach ( $settings as $key => $value ) {
 			if (
-				in_array( $key, [ 'robots_meta', 'advanced_robots_meta' ], true )
+				'robots_meta' === $key
+				&& isset( $existing[ $key ] ) && is_array( $existing[ $key ] ) && is_array( $value )
+			) {
+				// Index and No Index are one choice: the flag sent decides the
+				// pair, as the checkboxes do (#1820).
+				$merged[ $key ] = \ThinkRank\SEO\Robots_Flags::apply_patch( $existing[ $key ], $value );
+			} elseif (
+				'advanced_robots_meta' === $key
 				&& isset( $existing[ $key ] ) && is_array( $existing[ $key ] ) && is_array( $value )
 			) {
 				$merged[ $key ] = array_merge( $existing[ $key ], $value );
+			} elseif ( 'robots_meta' === $key && is_array( $value ) ) {
+				$merged[ $key ] = \ThinkRank\SEO\Robots_Flags::resolve( $value );
 			} else {
 				$merged[ $key ] = $value;
 			}

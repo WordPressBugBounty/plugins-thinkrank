@@ -228,7 +228,8 @@ class Content_Type_Matrix_Endpoint extends WP_REST_Controller {
                     $robots[$key] = (bool) $settings['robots_meta'][$key];
                 }
             }
-            $patch['robots_meta'] = array_merge(
+            // Index and No Index are one choice (#1820).
+            $patch['robots_meta'] = \ThinkRank\SEO\Robots_Flags::apply_patch(
                 Content_Type_Settings::default_robots_meta($entity_key),
                 $robots
             );

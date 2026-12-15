@@ -422,6 +422,17 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
                     'author_archives'             => $this->extract_author_archives($patterns),
                     'local_seo'                   => $this->extract_local_seo($opts, $organization),
                     'sitemap_settings'            => $this->normalize_sitemap($opts),
+                    // Site-wide behaviours Squirrly provided that stopped
+                    // silently after a migration (#1756): its sitemap file
+                    // names, robots.txt rules, external-link rewriting, its
+                    // not-found redirect and the redirect rules with no
+                    // ThinkRank equivalent.
+                    'legacy_sitemaps'             => $this->extract_sitemap_files($opts),
+                    'legacy_sitemap_feeds'        => $this->extract_sitemap_feeds($opts),
+                    'robots_txt'                  => $this->extract_robots_txt($opts),
+                    'external_links'              => $this->extract_external_links($opts),
+                    'not_found_redirect'          => $this->extract_not_found_redirect($opts),
+                    'skipped_redirect_rules'      => $this->count_skipped_redirects(),
                     'instant_indexing_post_types' => $indexnow_types,
                     'focus_pages'                 => $this->fetch_focus_pages(),
                     // qss rows that did not parse or name no post (#1758),
@@ -1130,6 +1141,214 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
         }
 
         return $result;
+    }
+
+    /**
+     * The sitemap file names Squirrly published (#1756).
+     *
+     * `sq_sitemap` maps `sitemap-<type>` => [filename, state], where a state of
+     * 1 or 2 means the file is served. Crawlers keep asking for those names
+     * after a migration, so the migrator redirects them to ThinkRank's sitemap.
+     * Nothing is returned while Squirrly's sitemap was off: it served none.
+     *
+     * @since 2.26.2
+     * @param array $opts Decoded sq_options
+     * @return string[] Basenames such as `sitemap-posts.xml`
+     */
+    private function extract_sitemap_files(array $opts): array {
+        return array_values(array_unique(array_values($this->served_sitemaps($opts))));
+    }
+
+    /**
+     * The `sq_feed` values Squirrly answered on plain permalinks (#1756).
+     *
+     * Without pretty permalinks Squirrly links each sitemap as
+     * `?sq_feed=<key>`, the `sq_sitemap` key and not the file name:
+     * `?sq_feed=sitemap-post` for the sitemap it otherwise publishes as
+     * `sitemap-posts.xml`. The two differ for posts, pages, categories, tags
+     * and archives, so the keys are carried beside the file names.
+     *
+     * @since 2.26.2
+     * @param array $opts Decoded sq_options
+     * @return string[] Keys such as `sitemap-post`
+     */
+    private function extract_sitemap_feeds(array $opts): array {
+        return array_keys($this->served_sitemaps($opts));
+    }
+
+    /**
+     * The sitemaps Squirrly served, as `sq_sitemap` key => file name.
+     *
+     * @since 2.26.2
+     * @param array $opts Decoded sq_options
+     * @return array<string, string>
+     */
+    private function served_sitemaps(array $opts): array {
+        if (empty($opts['sq_auto_sitemap']) || !is_array($opts['sq_sitemap'] ?? null)) {
+            return [];
+        }
+
+        $served = [];
+        foreach ($opts['sq_sitemap'] as $key => $entry) {
+            if (!is_array($entry) || !in_array((int) ($entry[1] ?? 0), [1, 2], true)) {
+                continue;
+            }
+            $key = (string) $key;
+            $name = basename(trim((string) ($entry[0] ?? '')));
+            if (preg_match('/^[A-Za-z0-9_-]+\.xml$/', $name) && preg_match('/^[A-Za-z0-9_-]+$/', $key)) {
+                $served[$key] = $name;
+            }
+        }
+
+        return $served;
+    }
+
+    /**
+     * The robots.txt rules Squirrly served, as ThinkRank's robots.txt body.
+     *
+     * Squirrly writes its own rules only while its robots.txt feature is on,
+     * from `sq_robots_permission`, falling back to its built-in rules when that
+     * list is empty. It keeps admin-ajax.php open after a saved /wp-admin/
+     * block. Its `Sitemap:` lines are left out: ThinkRank adds its own.
+     * Mirrors SQ_Models_Services_Robots (Squirrly SEO 14.2).
+     *
+     * @since 2.26.2
+     * @param array $opts Decoded sq_options
+     * @return array{content?: string} Empty when Squirrly did not serve robots.txt
+     */
+    private function extract_robots_txt(array $opts): array {
+        if (empty($opts['sq_auto_robots'])) {
+            return [];
+        }
+
+        $lines = array_values(array_filter(
+            (array) ($opts['sq_robots_permission'] ?? []),
+            static function ($line): bool {
+                return is_string($line) && trim($line) !== '';
+            }
+        ));
+
+        if (empty($lines)) {
+            $lines = [
+                'User-agent: *',
+                'Disallow: */trackback/',
+                'Disallow: */xmlrpc.php',
+                'Disallow: /wp-*.php',
+                'Disallow: /cgi-bin/',
+                'Disallow: /wp-admin/',
+                'Allow: /wp-admin/admin-ajax.php',
+                'Allow: */wp-content/uploads/',
+            ];
+        } else {
+            $has_ajax = false;
+            foreach ($lines as $line) {
+                if (stripos($line, 'admin-ajax.php') !== false) {
+                    $has_ajax = true;
+                    break;
+                }
+            }
+            if (!$has_ajax) {
+                $with_ajax = [];
+                foreach ($lines as $line) {
+                    $with_ajax[] = $line;
+                    if (preg_match('#^\s*Disallow:\s*/wp-admin/?\s*$#i', $line)) {
+                        $with_ajax[] = 'Allow: /wp-admin/admin-ajax.php';
+                    }
+                }
+                $lines = $with_ajax;
+            }
+        }
+
+        $lines = array_values(array_filter(
+            array_map('trim', $lines),
+            static function (string $line): bool {
+                return stripos($line, 'Sitemap:') !== 0;
+            }
+        ));
+
+        return empty($lines) ? [] : ['content' => implode("\n", $lines)];
+    }
+
+    /**
+     * Squirrly's external link rewriting, in ThinkRank's External Links shape.
+     *
+     * Squirrly adds nofollow / target="_blank" to external links only while its
+     * link feature (`sq_auto_links`) is on, skipping the domains listed in
+     * `sq_external_exception`.
+     *
+     * @since 2.26.2
+     * @param array $opts Decoded sq_options
+     * @return array Empty when Squirrly changed no external links
+     */
+    private function extract_external_links(array $opts): array {
+        if (empty($opts['sq_auto_links'])) {
+            return [];
+        }
+
+        $nofollow = !empty($opts['sq_external_nofollow']);
+        $new_tab = !empty($opts['sq_external_blank']);
+        if (!$nofollow && !$new_tab) {
+            return [];
+        }
+
+        $exceptions = array_values(array_filter(
+            array_map(
+                static function ($entry): string {
+                    return is_string($entry) ? trim($entry) : '';
+                },
+                (array) ($opts['sq_external_exception'] ?? [])
+            ),
+            'strlen'
+        ));
+
+        return [
+            'nofollow_external'        => $nofollow,
+            'open_external_in_new_tab' => $new_tab,
+            'exceptions'               => $exceptions,
+        ];
+    }
+
+    /**
+     * Where Squirrly sent visitors who hit a missing URL.
+     *
+     * Squirrly's "Redirect broken URLs" (`sq_auto_redirects`) sends a 404 to
+     * `404_url_redirect`. ThinkRank has no setting for it, so the migrator
+     * reports it rather than let it stop silently.
+     *
+     * @since 2.26.2
+     * @param array $opts Decoded sq_options
+     * @return array{target?: string} Empty when Squirrly redirected nothing
+     */
+    private function extract_not_found_redirect(array $opts): array {
+        if (empty($opts['sq_auto_redirects'])) {
+            return [];
+        }
+
+        $target = trim((string) ($opts['404_url_redirect'] ?? ''));
+
+        return $target === '' ? [] : ['target' => $target];
+    }
+
+    /**
+     * Advanced Pack redirect rules that are not URL redirects.
+     *
+     * `error` (serve a 404) and `pass` rules have no ThinkRank equivalent, so
+     * the export skips them. The count lets the migration say so.
+     *
+     * @since 2.26.2
+     * @return int
+     */
+    private function count_skipped_redirects(): int {
+        if (!$this->table_exists(self::REDIRECTS_TABLE)) {
+            return 0;
+        }
+
+        global $wpdb;
+
+        $table = $wpdb->prefix . self::REDIRECTS_TABLE;
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is $wpdb->prefix plus a literal.
+        return (int) $wpdb->get_var("SELECT COUNT(*) FROM {$table} WHERE action_type <> 'url'");
     }
 
     // -------------------------------------------------------------------------

@@ -11,7 +11,6 @@ declare(strict_types=1);
 namespace ThinkRank\SEO\Experiments;
 
 use ThinkRank\Core\Page_Cache;
-use ThinkRank\Core\Plan_Config;
 use ThinkRank\SEO\Content_Type_Settings;
 use ThinkRank\SEO\Indexability;
 use ThinkRank\SEO\Pattern_Resolver;
@@ -71,6 +70,22 @@ class Title_Experiments {
      * Finished experiments kept in the recent list.
      */
     public const RECENT_LIMIT = 10;
+
+    /**
+     * Experiments that may run at once.
+     *
+     * A ceiling on the daily job's work, the same on every site: it is not a
+     * plan value and no filter reads it (#1827).
+     */
+    public const MAX_CONCURRENT = 25;
+
+    /**
+     * New titles one experiment may test against the original.
+     *
+     * Each is served for its own window, so more than three makes a test
+     * run for months. Fixed for every site, like MAX_CONCURRENT.
+     */
+    public const MAX_NEW_TITLES = 3;
 
     /**
      * Daily event. Listed in cleanup-manifest.php.
@@ -313,18 +328,14 @@ class Title_Experiments {
             return $too_soon;
         }
 
-        $caps  = Plan_Config::capabilities_for('title_experiments');
-        $limit = max(1, (int) ($caps['concurrent'] ?? 1));
-        if (count($this->active()) >= $limit) {
+        if (count($this->active()) >= self::MAX_CONCURRENT) {
             return new WP_Error(
                 'thinkrank_experiment_limit',
-                1 === $limit
-                    ? __('One experiment runs at a time. Stop or finish the running one first.', 'thinkrank')
-                    : sprintf(
-                        /* translators: %d: number of experiments */
-                        __('Up to %d experiments run at a time. Stop or finish one first.', 'thinkrank'),
-                        $limit
-                    ),
+                sprintf(
+                    /* translators: %d: number of experiments */
+                    __('Up to %d experiments run at a time. Stop or finish one first.', 'thinkrank'),
+                    self::MAX_CONCURRENT
+                ),
                 ['status' => 409]
             );
         }
@@ -339,18 +350,14 @@ class Title_Experiments {
             return $clean;
         }
 
-        // max_variants counts the original.
-        $allowed = max(1, (int) ($caps['max_variants'] ?? 2) - 1);
-        if (count($clean) > $allowed) {
+        if (count($clean) > self::MAX_NEW_TITLES) {
             return new WP_Error(
                 'thinkrank_experiment_too_many_variants',
-                1 === $allowed
-                    ? __('Test one new title at a time.', 'thinkrank')
-                    : sprintf(
-                        /* translators: %d: number of titles */
-                        __('Test up to %d new titles at a time.', 'thinkrank'),
-                        $allowed
-                    ),
+                sprintf(
+                    /* translators: %d: number of titles */
+                    __('Test up to %d new titles at a time.', 'thinkrank'),
+                    self::MAX_NEW_TITLES
+                ),
                 ['status' => 400]
             );
         }

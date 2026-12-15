@@ -125,10 +125,13 @@ class Seo_Quick_Edit_Ajax {
      *
      * Sends both the RAW per-post meta (what the inputs edit) and the EFFECTIVE
      * values resolved through the Global SEO patterns (what the frontend
-     * renders when the raw value is empty). The modal shows the effective value
-     * as a placeholder, so an empty field reads as "inheriting the pattern"
-     * rather than "blank" — and clearing a field genuinely returns the post to
-     * pattern inheritance instead of saving an empty override.
+     * renders when the raw value is empty). The modal shows the inherited
+     * value, what an empty field falls back to, as a placeholder, so an empty
+     * field reads as "inheriting the pattern" rather than "blank" — and
+     * clearing a field genuinely returns the post to pattern inheritance
+     * instead of saving an empty override. The effective value is not used
+     * there: with a custom title saved it is that title, which a cleared
+     * field no longer renders (#1829).
      *
      * @return void
      */
@@ -144,6 +147,9 @@ class Seo_Quick_Edit_Ajax {
             // Seo_Text::as_displayed()); the column's embedded copy matches.
             'effective_title'       => \ThinkRank\Core\Seo_Text::as_displayed(\ThinkRank\SEO\Pattern_Resolver::effective_title($post_id)),
             'effective_description' => \ThinkRank\Core\Seo_Text::as_displayed(\ThinkRank\SEO\Pattern_Resolver::effective_description($post_id)),
+            // What a cleared field falls back to, for the placeholder (#1829).
+            'inherited_title'       => \ThinkRank\Core\Seo_Text::as_displayed(\ThinkRank\SEO\Pattern_Resolver::effective_value('', $post_id, 'title')),
+            'inherited_description' => \ThinkRank\Core\Seo_Text::as_displayed(\ThinkRank\SEO\Pattern_Resolver::effective_value('', $post_id, 'description')),
             'focus_keywords'        => \ThinkRank\SEO\Focus_Keywords::get($post_id),
             'edit_link'             => get_edit_post_link($post_id, 'raw'),
             // A running title experiment locks these two fields (#1636).

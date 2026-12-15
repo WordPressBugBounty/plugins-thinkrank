@@ -217,9 +217,11 @@
 			id: 'thinkrank-qe-seo-title',
 			label: i18n.seoTitle,
 			value: data.seo_title,
-			// The effective (pattern-resolved) value reads as a placeholder, so
-			// an empty field means "inheriting" rather than "blank".
-			placeholder: data.effective_title,
+			// What an empty field inherits reads as a placeholder, so an empty
+			// field means "inheriting" rather than "blank". Not the effective
+			// value: with a custom title saved that is the custom title, which
+			// clearing the field removes (#1829).
+			placeholder: data.inherited_title ?? data.effective_title,
 			maxLength: 80,
 			counterMax: config.titleMax,
 			helpers: [
@@ -232,7 +234,8 @@
 			id: 'thinkrank-qe-meta-description',
 			label: i18n.metaDescription,
 			value: data.meta_description,
-			placeholder: data.effective_description,
+			placeholder:
+				data.inherited_description ?? data.effective_description,
 			textarea: true,
 			maxLength: 320,
 			counterMax: config.descriptionMax,
@@ -379,6 +382,9 @@
 			meta_description: d.metaDescription || '',
 			effective_title: d.effectiveTitle || '',
 			effective_description: d.effectiveDescription || '',
+			inherited_title: d.inheritedTitle ?? d.effectiveTitle ?? '',
+			inherited_description:
+				d.inheritedDescription ?? d.effectiveDescription ?? '',
 			focus_keywords: keywords,
 			edit_link: d.editLink || '',
 			locked: '1' === d.locked,

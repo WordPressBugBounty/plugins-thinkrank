@@ -311,14 +311,15 @@ final class Plan_Config {
     /**
      * Capability map for Title Experiments.
      *
-     * One experiment at a time, the original against one variant, measured
-     * on Search Console and kept with one click, is FREE (#719): it is a
-     * complete, honest test on one page. Pro runs many at once, tests up to
-     * four variants, applies winners on its own and keeps the history.
+     * Running experiments, several at once and several titles each, measured
+     * on Search Console and kept with one click, is FREE (#719). How many is
+     * a fixed property of the engine (`Title_Experiments::MAX_CONCURRENT`,
+     * `MAX_NEW_TITLES`), not a plan value: nothing here or in a filter can
+     * change it (#1827). This map only says which of Pro's own additions are
+     * present: Pro applies winners on its own and keeps the history, in its
+     * own code.
      *
      * Schema:
-     *   concurrent   int  Experiments that may run at once.
-     *   max_variants int  Variants per experiment, the original included.
      *   auto_apply   bool Winners are applied without a click.
      *   history      bool Finished experiments are kept.
      *
@@ -328,10 +329,8 @@ final class Plan_Config {
      */
     public static function title_experiments(): array {
         $defaults = [
-            'concurrent'   => 1,
-            'max_variants' => 2,
-            'auto_apply'   => false,
-            'history'      => false,
+            'auto_apply' => false,
+            'history'    => false,
         ];
 
         /**
@@ -343,7 +342,9 @@ final class Plan_Config {
          */
         $caps = apply_filters('thinkrank_title_experiments_capabilities', $defaults);
 
-        return array_merge($defaults, is_array($caps) ? $caps : []);
+        // Only the keys above: a `concurrent` or `max_variants` a filter
+        // still sends is dropped, so no plan can move the engine's limits.
+        return array_merge($defaults, array_intersect_key(is_array($caps) ? $caps : [], $defaults));
     }
 
     /**

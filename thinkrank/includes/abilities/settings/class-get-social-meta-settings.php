@@ -60,6 +60,7 @@ class Get_Social_Meta_Settings extends Ability_Base {
 	 */
 	private const STRING_KEYS = [
 		'og_site_name',
+		'og_title_template',
 		'og_description',
 		'og_type',
 		'og_locale',

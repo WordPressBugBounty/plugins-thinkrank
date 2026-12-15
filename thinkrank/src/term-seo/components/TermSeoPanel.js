@@ -24,22 +24,14 @@ import VariableTags from '../../metabox/components/ui/VariableTags';
 import { IconDocument } from '../../metabox/components/ui/icons';
 import SerpPreview from '../../metabox/components/SerpPreview';
 import MetaboxRobotsTab from '../../metabox/components/MetaboxRobotsTab';
+import { normalizeRobots } from '../../admin/components/essential-seo/robotsFlags';
 import { resolvePattern } from '../../metabox/utils/resolvePattern';
+import {
+	DESCRIPTION_RECOMMENDED_LENGTH,
+	descriptionLengthWarning,
+} from '../../metabox/utils/descriptionLength';
 import useCustomFieldVariables from '../../metabox/utils/useCustomFieldVariables';
 import CustomFieldStatus from '../../metabox/components/ui/CustomFieldStatus';
-
-/**
- * Robots flags a freshly enabled override starts from — the same defaults the
- * robots tab displays, so what is stored matches what the admin saw.
- */
-const DEFAULT_ROBOTS = {
-	index: true,
-	noindex: false,
-	nofollow: false,
-	noarchive: false,
-	noimageindex: false,
-	nosnippet: false,
-};
 
 const DEFAULT_ADVANCED = {
 	snippet_enabled: true,
@@ -50,23 +42,9 @@ const DEFAULT_ADVANCED = {
 	max_image_preview: 'large',
 };
 
-/**
- * Robots flags as the robots tab shows them. An imported override often
- * stores only `noindex`, and the default `index: true` must not sit beside
- * it: index and noindex are one choice, and noindex wins, as on the front end.
- *
- * @since 2.16.0
- *
- * @param {Object} robots Stored or edited robots flags.
- * @return {Object} Every flag, with `index` false whenever `noindex` is on.
- */
-export const normalizeRobots = (robots) => {
-	const merged = { ...DEFAULT_ROBOTS, ...(robots || {}) };
-	if (merged.noindex) {
-		merged.index = false;
-	}
-	return merged;
-};
+// Shared with the post robots tab, so both read a stored pair the same way
+// (#1820). Re-exported for existing imports.
+export { normalizeRobots };
 
 /**
  * Whether a stored robots object holds anything worth resubmitting.
@@ -275,6 +253,11 @@ const TermSeoPanel = ({ config }) => {
 
 	const resolvedTitle = resolvePattern(form.title, vars);
 	const resolvedDescription = resolvePattern(form.description, vars);
+	// Only a description typed here is printed past the recommendation; an
+	// inherited one is shortened on the page.
+	const descriptionWarning = form.description
+		? descriptionLengthWarning(resolvedDescription)
+		: '';
 	const submitRobots = robotsTouched || form.robots_meta_enabled;
 
 	return (
@@ -398,8 +381,15 @@ const TermSeoPanel = ({ config }) => {
 							counter={
 								<CharacterCounter
 									value={resolvedDescription}
-									max={160}
+									max={DESCRIPTION_RECOMMENDED_LENGTH}
 								/>
+							}
+							help={
+								descriptionWarning && (
+									<span className="tr-text-warning">
+										{descriptionWarning}
+									</span>
+								)
 							}
 						>
 							<Textarea

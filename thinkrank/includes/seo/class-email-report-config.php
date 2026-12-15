@@ -82,34 +82,45 @@ final class Email_Report_Config {
             'sections_enabled' => array_keys(thinkrank_get_email_report_default_sections()),
         ];
 
-        /**
-         * Filter what the report covers and who receives it.
-         *
-         * ThinkRank Pro returns its own schedule, recipients and sections here.
-         * Extra keys are passed through to the renderer and mailer filters.
-         * The on/off switch and schedule timestamps are not filterable.
-         *
-         * @since 2.6.0
-         *
-         * @param array $report {
-         *     @type int      $frequency_days   Days between reports.
-         *     @type string[] $recipients       Recipient addresses.
-         *     @type string[] $sections_enabled Section keys, in render order.
-         * }
-         * @param array $state  Stored on/off switch and schedule timestamps.
-         */
-        $filtered = apply_filters('thinkrank_email_report_config', $report, $state);
-        $filtered = is_array($filtered) ? $filtered : $report;
-
+        // The report is fixed: nothing here is a setting, and no filter
+        // changes it (#1827). An add-on that sends a different report runs
+        // its own schedule and its own sender through
+        // Email_Report_Generator::run_report(); it does not change this one.
         return array_merge(
-            $filtered,
             [
-                'frequency_days'   => max(1, (int) ($filtered['frequency_days'] ?? self::FREQUENCY_DAYS)),
-                'recipients'       => $this->normalize_recipients($filtered['recipients'] ?? []),
-                'sections_enabled' => $this->normalize_section_keys($filtered['sections_enabled'] ?? []),
+                'frequency_days'   => self::FREQUENCY_DAYS,
+                'recipients'       => $this->normalize_recipients($report['recipients']),
+                'sections_enabled' => $this->normalize_section_keys($report['sections_enabled']),
             ],
             $state
         );
+    }
+
+    /**
+     * The config as the admin screens and abilities show it.
+     *
+     * Display only: the scheduler, generator and mailer read get(), never
+     * this. An add-on that sends the report itself (its own schedule and
+     * sender) says here what it sends, so the status card does not describe
+     * a report nobody receives.
+     *
+     * @return array
+     */
+    public function describe(): array {
+        $config = $this->get();
+
+        /**
+         * Filter the description of the report shown in the admin.
+         *
+         * Changes what is displayed, never what is sent.
+         *
+         * @since 2.26.2
+         *
+         * @param array $config The resolved config.
+         */
+        $described = apply_filters('thinkrank_email_report_description', $config);
+
+        return is_array($described) ? array_merge($config, array_intersect_key($described, ['frequency_days' => 1, 'recipients' => 1, 'sections_enabled' => 1])) : $config;
     }
 
     /**
@@ -129,7 +140,7 @@ final class Email_Report_Config {
         }
 
         if ($stored['enabled'] && empty($stored['next_scheduled_at'])) {
-            $next = strtotime('+' . $this->get()['frequency_days'] . ' days');
+            $next = strtotime('+' . self::FREQUENCY_DAYS . ' days');
 
             $stored['next_scheduled_at'] = wp_date('Y-m-d H:i:s', max($next ?: time(), time()));
         }
@@ -148,44 +159,6 @@ final class Email_Report_Config {
         do_action('thinkrank_email_report_settings_saved', $config);
 
         return $config;
-    }
-
-    /**
-     * Move the next send after the report's frequency changed.
-     *
-     * Called by whatever changed the frequency (ThinkRank Pro) with the value
-     * it had before. Carrying the old timestamp through meant switching 30 → 7
-     * days still waited out the original 30-day window. The new date anchors
-     * off the last send when there is one, so shortening the cadence brings the
-     * next report forward instead of adding a full period on top of time
-     * already elapsed.
-     *
-     * @param int $previous_frequency_days Frequency before the change.
-     * @return array The resolved config.
-     */
-    public function reschedule(int $previous_frequency_days): array {
-        $config = $this->get();
-
-        if (empty($config['enabled']) || $previous_frequency_days === (int) $config['frequency_days']) {
-            return $config;
-        }
-
-        // last_sent_at is a site-local wall clock (current_time('mysql')).
-        // strtotime() would read it as UTC and skew the whole cadence by the
-        // site's offset, so resolve it in the site timezone instead.
-        $anchor = !empty($config['last_sent_at'])
-            ? (int) get_gmt_from_date((string) $config['last_sent_at'], 'U')
-            : time();
-        $anchor = $anchor ?: time();
-
-        $next = strtotime('+' . (int) $config['frequency_days'] . ' days', $anchor);
-
-        // Never schedule into the past — a big cadence cut on an old
-        // last_sent_at means "due now", which the next tick picks up.
-        return $this->update_schedule(
-            $config['last_sent_at'],
-            wp_date('Y-m-d H:i:s', max($next ?: time(), time()))
-        );
     }
 
     /**

@@ -106,7 +106,7 @@ class Title_Experiments_Endpoint {
                         'type'     => 'array',
                         'required' => true,
                         'minItems' => 1,
-                        'maxItems' => 3,
+                        'maxItems' => Title_Experiments::MAX_NEW_TITLES,
                         'items'    => [
                             'type'       => 'object',
                             'properties' => [
@@ -149,6 +149,7 @@ class Title_Experiments_Endpoint {
                 'recent'        => array_map([$this, 'view'], $this->recent()),
                 'gsc_connected' => (new Experiment_Measurer())->available(),
                 'capabilities'  => Plan_Config::capabilities_for('title_experiments'),
+                'limits'        => self::limits(),
             ],
         ], 200);
     }
@@ -289,6 +290,7 @@ class Title_Experiments_Endpoint {
                 'gsc_connected' => (new Experiment_Measurer())->available(),
                 'ai_configured' => Settings::instance()->has_ai_provider_configured(),
                 'capabilities'  => Plan_Config::capabilities_for('title_experiments'),
+                'limits'        => self::limits(),
                 'current'       => [
                     'title'       => Pattern_Resolver::effective_title($post_id),
                     'description' => Pattern_Resolver::effective_description($post_id),
@@ -309,6 +311,20 @@ class Title_Experiments_Endpoint {
         return $record + [
             'post_title' => (string) get_the_title($post_id),
             'edit_url'   => (string) get_edit_post_link($post_id, 'raw'),
+        ];
+    }
+
+    /**
+     * The engine's fixed limits, for the screens that draw them.
+     *
+     * The same on every site: not a plan value (#1827).
+     *
+     * @return array{concurrent: int, max_new_titles: int}
+     */
+    private static function limits(): array {
+        return [
+            'concurrent'     => Title_Experiments::MAX_CONCURRENT,
+            'max_new_titles' => Title_Experiments::MAX_NEW_TITLES,
         ];
     }
 

@@ -94,8 +94,13 @@ const SocialTab = ({
 
 	// When the SEO fields are empty too, fall back to the resolved Global/Bulk
 	// SEO pattern preview so the social placeholders + preview mirror output.
+	// A site-wide Social Title Template replaces the SEO title on the share
+	// cards, so it comes first when set (#1807).
 	const fallbackTitle =
-		formData.thinkrank_seo_title || patternPreviews.og_title || postTitle;
+		patternPreviews.social_title ||
+		formData.thinkrank_seo_title ||
+		patternPreviews.og_title ||
+		postTitle;
 	const fallbackDescription =
 		formData.thinkrank_meta_description ||
 		patternPreviews.og_description ||
@@ -430,10 +435,15 @@ const SocialTab = ({
 							)}
 						</h4>
 						<p className="tr-text-xs tr-text-tertiary tr-m-0 tr-mt-1">
-							{__(
-								'Empty fields fall back to the SEO title, meta description, and featured image.',
-								'thinkrank'
-							)}
+							{patternPreviews.social_title
+								? __(
+										'Empty fields fall back to the Social Title Template, meta description, and featured image.',
+										'thinkrank'
+									)
+								: __(
+										'Empty fields fall back to the SEO title, meta description, and featured image.',
+										'thinkrank'
+									)}
 						</p>
 					</div>
 					<div className="tr-p-4">{renderEditor('og')}</div>

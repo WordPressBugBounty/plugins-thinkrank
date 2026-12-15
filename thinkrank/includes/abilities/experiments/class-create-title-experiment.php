@@ -29,7 +29,7 @@ class Create_Title_Experiment extends Ability_Base {
 	public function __construct() {
 		$this->id          = 'thinkrank/create-title-experiment';
 		$this->label       = __( 'Create ThinkRank Title Experiment', 'thinkrank' );
-		$this->description = __( 'Start testing new SEO titles (and optionally meta descriptions) on one published page against its current ones, measured on Google Search Console clicks. From today the page serves the first variant in its <title> and meta description - with more than one (ThinkRank Pro), each is served in turn for its own window; Open Graph and other tags keep the original, and the stored SEO fields are not changed. The days before today are the original\'s window; each variant is measured after 3 days for Google to recrawl, over the same number of days (window, 7-28, default 14), and the experiment is decided 3 days after the last one when Search Console has the data - the winner is the variant that beat the original by the most. Needs Search Console connected. Only one experiment runs at a time in the free plugin. While it runs, the page\'s SEO title and description cannot be changed with update-post-seo. Pick pages with many impressions and a low click-through rate for their position - get-seo-opportunities lists candidate searches. Read progress with get-title-experiments; end early with stop-title-experiment.', 'thinkrank' );
+		$this->description = __( 'Start testing new SEO titles (and optionally meta descriptions) on one published page against its current ones, measured on Google Search Console clicks. From today the page serves the first variant in its <title> and meta description - with more than one, each is served in turn for its own window; Open Graph and other tags keep the original, and the stored SEO fields are not changed. The days before today are the original\'s window; each variant is measured after 3 days for Google to recrawl, over the same number of days (window, 7-28, default 14), and the experiment is decided 3 days after the last one when Search Console has the data - the winner is the variant that beat the original by the most. Needs Search Console connected. Up to 25 experiments run at once, one per page. While it runs, the page\'s SEO title and description cannot be changed with update-post-seo. Pick pages with many impressions and a low click-through rate for their position - get-seo-opportunities lists candidate searches. Read progress with get-title-experiments; end early with stop-title-experiment.', 'thinkrank' );
 	}
 
 	/**
@@ -65,8 +65,8 @@ class Create_Title_Experiment extends Ability_Base {
 				'variants' => [
 					'type'        => 'array',
 					'minItems'    => 1,
-					'maxItems'    => 3,
-					'description' => __( 'The titles to test against the current one, served one after another. The free plugin tests one; ThinkRank Pro up to three.', 'thinkrank' ),
+					'maxItems'    => Title_Experiments::MAX_NEW_TITLES,
+					'description' => __( 'The titles to test against the current one, served one after another. Up to three.', 'thinkrank' ),
 					'items'       => [
 						'type'       => 'object',
 						'required'   => [ 'title' ],

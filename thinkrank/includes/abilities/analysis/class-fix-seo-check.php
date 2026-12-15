@@ -242,7 +242,7 @@ class Fix_Seo_Check extends Ability_Base {
 			);
 		}
 
-		$data = isset( $outcome['data'] ) && is_array( $outcome['data'] ) ? $outcome['data'] : [];
+		$data = isset( $outcome['data'] ) && is_array( $outcome['data'] ) ? $this->declared_data( $outcome['data'] ) : [];
 
 		return [
 			'fixed'   => ! empty( $outcome['fixed'] ),
@@ -451,5 +451,33 @@ class Fix_Seo_Check extends Ability_Base {
 	 */
 	private static function plain_text( string $message ): string {
 		return wp_specialchars_decode( $message, ENT_QUOTES );
+	}
+
+	/**
+	 * The part of a fixer's data the output schema declares.
+	 *
+	 * The fixer's answer is also the REST route's, which the audit screen
+	 * reads, so a fix may report more there: duplicate_head_tags answers the
+	 * guard settings it saved and the scan after it (#1802). WordPress checks
+	 * this answer against the output schema after the fix has run, and a key
+	 * the schema does not declare turned a saved fix into
+	 * ability_invalid_output. Only the declared counts are passed on, the
+	 * same for a fix an add-on registered.
+	 *
+	 * @param array<mixed> $data The fixer's data.
+	 * @return array<string, int>
+	 */
+	private function declared_data( array $data ): array {
+		$schema   = $this->get_output_schema();
+		$declared = $schema['properties']['data']['properties'];
+
+		$kept = [];
+		foreach ( array_keys( $declared ) as $key ) {
+			if ( isset( $data[ $key ] ) && is_int( $data[ $key ] ) ) {
+				$kept[ $key ] = $data[ $key ];
+			}
+		}
+
+		return $kept;
 	}
 }
