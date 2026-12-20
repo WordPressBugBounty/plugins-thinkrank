@@ -44,7 +44,7 @@ import { getPageUrl } from '../../utils/router';
 const NO_PROVIDER = '';
 
 const AI_DEFAULT_MODELS = {
-	openai: 'gpt-5-nano',
+	openai: 'gpt-6-luna',
 	claude: 'claude-sonnet-5',
 	gemini: 'gemini-3.5-flash',
 	openrouter: 'openai/gpt-4o-mini',
@@ -677,16 +677,17 @@ const Settings = () => {
 	// offered still works, shown through the "Custom model…" field (#572).
 	const modelOptions = {
 		openai: [
+			// gpt-5, -mini and -nano were shut down on 11 Dec 2026, and
+			// gpt-4o shuts down on 14 Jan 2027 (#1893).
 			{
-				value: 'gpt-5-nano',
-				label: 'GPT‑5‑nano (Default – fastest, lowest cost)',
+				value: 'gpt-6-luna',
+				label: 'GPT‑6 Luna (Default – fastest, lowest cost)',
 			},
 			{
-				value: 'gpt-5-mini',
-				label: 'GPT‑5‑mini (Balanced quality/cost)',
+				value: 'gpt-6.1-terra',
+				label: 'GPT‑6.1 Terra (Balanced quality/cost)',
 			},
-			{ value: 'gpt-5', label: 'GPT‑5 (Highest quality)' },
-			{ value: 'gpt-4o', label: 'GPT‑4o (Legacy)' },
+			{ value: 'gpt-6.2-sol', label: 'GPT‑6.2 Sol (Highest quality)' },
 		],
 		claude: [
 			{

@@ -567,7 +567,7 @@ const RobotsManagement = ({ onNavigate }) => {
 				kind: 'other',
 				title: __('AI training and other crawlers', 'thinkrank'),
 				description: __(
-					'These collect content to train AI models or feed other AI products, such as Meta AI and Alexa. Blocking them does not affect ChatGPT search, Perplexity, Claude or Le Chat answers. Google-Extended only controls Gemini training: Google Search, AI Overviews and AI Mode use Googlebot.',
+					'These collect content to train AI models or feed other AI products, such as Meta AI and Alexa. Blocking them does not affect ChatGPT search, Perplexity, Claude or Le Chat answers. Google-Extended controls Gemini training and grounding in Google AI products outside Search: Google Search, AI Overviews and AI Mode use Googlebot.',
 					'thinkrank'
 				),
 				crawlers: otherCrawlers,

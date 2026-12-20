@@ -26,6 +26,7 @@ import SettingsCard from '../common/SettingsCard';
 import SectionHeader from '../common/SectionHeader';
 import FormField from '../common/FormField';
 import useAutosaveSettings from '../../hooks/useAutosaveSettings';
+import AcfAltPairsSection from './AcfAltPairsSection';
 import logger from '../../../shared/utils/logger';
 import { collectCacheWarnings } from '../../utils/cacheWarnings';
 
@@ -74,6 +75,7 @@ const ImageSEOTab = () => {
 		media_alt_overwrite: false,
 		media_ai_caption: false,
 		media_ai_description: false,
+		acf_alt_pairs: [],
 	});
 	const [hasChanges, setHasChanges] = useState(false);
 
@@ -137,6 +139,12 @@ const ImageSEOTab = () => {
 		Object.keys(data).forEach((key) => {
 			preview = preview.split(key).join(data[key]);
 		});
+
+		// An unsupported token is dropped, as the backend does (#1869).
+		preview = preview.replace(
+			/%[a-z_][a-z0-9_]*(?:\([^%()]*\))?%/gi,
+			(token) => (/^%sep(?:arator)?%$/i.test(token) ? token : '')
+		);
 
 		const segments = preview
 			.split(/%sep(?:arator)?%/)
@@ -653,6 +661,7 @@ const ImageSEOTab = () => {
 				media_ai_caption: false,
 				media_ai_description: false,
 				alt_source: 'template',
+				acf_alt_pairs: [],
 			};
 			setSettings(defaultSettings);
 			saveSettings(defaultSettings);
@@ -933,6 +942,13 @@ const ImageSEOTab = () => {
 									!settings.add_missing_alt
 								)}
 							</FormField>
+							<AcfAltPairsSection
+								value={settings.acf_alt_pairs}
+								onChange={(pairs) =>
+									handleSettingChange('acf_alt_pairs', pairs)
+								}
+								disabled={!settings.add_missing_alt}
+							/>
 						</Container>
 					</Card>
 

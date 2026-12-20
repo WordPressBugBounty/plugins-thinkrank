@@ -10,7 +10,9 @@ declare(strict_types=1);
 namespace ThinkRank\Abilities\Analysis;
 
 use ThinkRank\Abilities\Ability_Base;
+use ThinkRank\AI\Rate_Limit_Exception;
 use ThinkRank\SEO\AI_Crawlers;
+use ThinkRank\SEO\Duplicate_Tags\Guard_Settings;
 use ThinkRank\SEO\Image_SEO_Manager;
 use ThinkRank\SEO\LLMs_Txt_Manager;
 use ThinkRank\SEO\Schema_Management_System;
@@ -60,8 +62,9 @@ class Fix_Seo_Check extends Ability_Base {
 	 * @var array<string, string>
 	 */
 	public const UNDO_ABILITIES = [
-		'xml_sitemap'       => 'update-sitemap-settings',
-		'ai_crawler_access' => 'update-site-identity-settings',
+		'xml_sitemap'         => 'update-sitemap-settings',
+		'ai_crawler_access'   => 'update-site-identity-settings',
+		'duplicate_head_tags' => 'update-duplicate-tag-guard',
 	];
 
 	/**
@@ -70,7 +73,7 @@ class Fix_Seo_Check extends Ability_Base {
 	public function __construct() {
 		$this->id          = 'thinkrank/fix-seo-check';
 		$this->label       = __( 'Fix Site SEO Analyzer Check', 'thinkrank' );
-		$this->description = __( 'Apply the Site SEO Analyzer\'s one-click fix for one check, as the Fix button on the audit does: search_visibility, xml_sitemap, schema, image_alt_text, ai_crawler_access, llms_txt or duplicate_head_tags. Read get-seo-analyzer first, fix only a check whose can_auto_fix is true, and show the person its fix_label and fix_warning before applying it. search_visibility makes the whole site visible to search engines and cannot be undone: it is refused unless the site is production, and needs confirm true, sent only after the person agreed to its fix_warning. Returns fixed, message and data; image_alt_text fills one batch per call, so call again while data.remaining is above zero. A fix that saved its change but found something else still in the way answers fixed true with that in the message; only a fix that changed nothing answers an error. undo is the existing write that puts back what the fix changed, with the arguments read just before it ran (update-sitemap-settings for xml_sitemap, update-site-identity-settings for ai_crawler_access), or null where no tool can, as the audit\'s fix_undoable says beforehand. Call run-seo-analyzer afterwards for the updated audit.', 'thinkrank' );
+		$this->description = __( 'Apply the Site SEO Analyzer\'s one-click fix for one check, as the Fix button on the audit does: search_visibility, xml_sitemap, schema, image_alt_text, ai_crawler_access, llms_txt or duplicate_head_tags. Read get-seo-analyzer first, fix only a check whose can_auto_fix is true, and show the person its fix_label and fix_warning before applying it. search_visibility makes the whole site visible to search engines and cannot be undone: it is refused unless the site is production, and needs confirm true, sent only after the person agreed to its fix_warning. Returns fixed, message and data; image_alt_text fills one batch per call, so call again while data.remaining is above zero. When the AI provider rate-limits that fill, it stops at the refused image: with no image filled it answers the error thinkrank_seo_check_rate_limited, otherwise data.rate_limited. Either way, wait retry_after seconds before calling again, or stop and tell the person when long_term is true (a used-up quota). A fix that saved its change but found something else still in the way answers fixed true with that in the message; only a fix that changed nothing answers an error. undo is the existing write that puts back what the fix changed, with the arguments read just before it ran (update-sitemap-settings for xml_sitemap, update-site-identity-settings for ai_crawler_access, update-duplicate-tag-guard for duplicate_head_tags), or null where no tool can, as the audit\'s fix_undoable says beforehand. Call run-seo-analyzer afterwards for the updated audit.', 'thinkrank' );
 	}
 
 	/**
@@ -147,11 +150,27 @@ class Fix_Seo_Check extends Ability_Base {
 				'data'    => [
 					'type'                 => 'object',
 					'additionalProperties' => false,
-					'description'          => __( 'What the fix reports besides the message. image_alt_text gives updated (images filled by this call), remaining (images still without alt text) and skipped_low_quality (images left empty because the alt text format would only have given them filler such as a number or "image"); the other fixes report nothing here.', 'thinkrank' ),
+					'description'          => __( 'What the fix reports besides the message. image_alt_text gives updated (images filled by this call), remaining (images still without alt text that a later call can fill, 0 once the whole library has been worked through), skipped_low_quality (images left empty because the alt text format would only have given them filler such as a number or "image") and, only when the AI provider refused a request part way through, rate_limited; the other fixes report nothing here.', 'thinkrank' ),
 					'properties'           => [
 						'updated'   => [ 'type' => 'integer' ],
 						'remaining' => [ 'type' => 'integer' ],
 						'skipped_low_quality' => [ 'type' => 'integer' ],
+						'rate_limited' => [
+							'type'                 => 'object',
+							'additionalProperties' => false,
+							'description'          => __( 'Only when the AI provider refused a request with a rate limit (429) after some images were filled. The rest were left as they were, and the next call starts from the refused image. When long_term is false, wait retry_after seconds before calling again. When long_term is true (a daily quota or a spent balance), stop and tell the person the fix can continue after the provider resets the quota.', 'thinkrank' ),
+							'properties'           => [
+								'retry_after' => [
+									'type'        => 'integer',
+									'description' => __( 'Seconds the provider asked to wait, or 0 when it did not say.', 'thinkrank' ),
+								],
+								'long_term'   => [ 'type' => 'boolean' ],
+								'message'     => [
+									'type'        => 'string',
+									'description' => __( 'The provider\'s own message.', 'thinkrank' ),
+								],
+							],
+						],
 					],
 				],
 				'undo'    => [
@@ -201,7 +220,7 @@ class Fix_Seo_Check extends Ability_Base {
 		$failure = null;
 
 		try {
-			$outcome = ( new SEO_Analyzer_Fixer() )->fix( $check_id );
+			$outcome = $this->fixer()->fix( $check_id );
 		} catch ( \Throwable $e ) {
 			// An id the fixer does not know is refused by the fixer itself,
 			// with its own reason, before it touches anything.
@@ -233,6 +252,21 @@ class Fix_Seo_Check extends Ability_Base {
 					'data'    => self::object_value( [] ),
 					'undo'    => $undo,
 				];
+			}
+
+			// The AI provider refused the alt text fill before it filled an
+			// image. Its own code, with when to try again, so a caller waits
+			// or stops instead of retrying into the same refusal (#1844).
+			if ( $failure instanceof Rate_Limit_Exception ) {
+				return new \WP_Error(
+					'thinkrank_seo_check_rate_limited',
+					self::plain_text( $failure->getMessage() ),
+					[
+						'status'      => 429,
+						'retry_after' => $failure->retry_after(),
+						'long_term'   => $failure->is_long_term(),
+					]
+				);
 			}
 
 			return new \WP_Error(
@@ -291,6 +325,15 @@ class Fix_Seo_Check extends Ability_Base {
 							'ai_crawler_rules' => self::object_value( self::crawler_rules() ),
 						],
 					],
+				];
+
+			case 'duplicate_head_tags':
+				// Every family's switch, so the undo turns off exactly the
+				// families the fix turned on and leaves the rest as they were
+				// (#1846). The write takes the families as top-level keys.
+				return [
+					'ability'   => self::UNDO_ABILITIES['duplicate_head_tags'],
+					'arguments' => ( new Guard_Settings() )->get(),
 				];
 		}
 
@@ -412,6 +455,9 @@ class Fix_Seo_Check extends Ability_Base {
 					'file'  => file_exists( $file ) ? (string) md5_file( $file ) : '',
 				];
 
+			case 'duplicate_head_tags':
+				return ( new Guard_Settings() )->get();
+
 			case 'llms_txt':
 				if ( ! class_exists( 'ThinkRank\\SEO\\LLMs_Txt_Manager' ) ) {
 					return null;
@@ -465,19 +511,38 @@ class Fix_Seo_Check extends Ability_Base {
 	 * same for a fix an add-on registered.
 	 *
 	 * @param array<mixed> $data The fixer's data.
-	 * @return array<string, int>
+	 * @return array<string, mixed>
 	 */
 	private function declared_data( array $data ): array {
 		$schema   = $this->get_output_schema();
 		$declared = $schema['properties']['data']['properties'];
 
 		$kept = [];
-		foreach ( array_keys( $declared ) as $key ) {
-			if ( isset( $data[ $key ] ) && is_int( $data[ $key ] ) ) {
+		foreach ( $declared as $key => $property ) {
+			if ( 'integer' === $property['type'] && isset( $data[ $key ] ) && is_int( $data[ $key ] ) ) {
 				$kept[ $key ] = $data[ $key ];
 			}
 		}
 
+		// The alt text fill's rate limit, shaped to its declared object.
+		if ( isset( $data['rate_limited'] ) && is_array( $data['rate_limited'] ) ) {
+			$kept['rate_limited'] = [
+				'retry_after' => (int) ( $data['rate_limited']['retry_after'] ?? 0 ),
+				'long_term'   => ! empty( $data['rate_limited']['long_term'] ),
+				'message'     => self::plain_text( (string) ( $data['rate_limited']['message'] ?? '' ) ),
+			];
+		}
+
 		return $kept;
+	}
+
+	/**
+	 * The fixer the ability runs.
+	 *
+	 * @since 2.26.2
+	 * @return SEO_Analyzer_Fixer
+	 */
+	protected function fixer(): SEO_Analyzer_Fixer {
+		return new SEO_Analyzer_Fixer();
 	}
 }

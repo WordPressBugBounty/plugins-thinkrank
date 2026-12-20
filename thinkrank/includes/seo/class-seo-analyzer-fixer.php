@@ -106,7 +106,7 @@ class SEO_Analyzer_Fixer {
                 // Only the answer engines are unblocked. Saying so matters:
                 // people block the training crawlers on purpose, and a fix
                 // that quietly reversed that decision would be a betrayal.
-                'warning' => __('Sets the answer-engine crawlers (ChatGPT, Claude, Perplexity, Le Chat) to Allow. Crawlers that only collect training data, Google-Extended included, keep whatever setting you gave them. Googlebot rules are never changed.', 'thinkrank'),
+                'warning' => __('Sets the answer-engine crawlers (ChatGPT, Claude, Perplexity, Le Chat) to Allow. Training and other AI crawlers, Google-Extended included, keep whatever setting you gave them. Googlebot rules are never changed.', 'thinkrank'),
                 'undo'    => true,
             ],
             'llms_txt' => [
@@ -117,7 +117,8 @@ class SEO_Analyzer_Fixer {
             'duplicate_head_tags' => [
                 'label'   => __('Remove the duplicate copies', 'thinkrank'),
                 'warning' => __('Turns on removal for the tag families found duplicated. Another plugin\'s or your theme\'s copies of tags ThinkRank prints are taken out of the page; ThinkRank\'s are kept. Switch any family back off under SEO Analyzer → Duplicate Tags.', 'thinkrank'),
-                'undo'    => false,
+                // update-duplicate-tag-guard puts the switches back (#1846).
+                'undo'    => true,
             ],
         ];
     }
@@ -271,11 +272,18 @@ class SEO_Analyzer_Fixer {
             throw new \Exception(__('None of the duplicates are copies of tags ThinkRank prints, so there is nothing ThinkRank can safely remove. Switch off the extra output in the plugin or theme printing it.', 'thinkrank'));
         }
 
-        $stored = (new Duplicate_Tags\Guard_Settings())->save(array_fill_keys($families, true));
-        $after  = $detector->scan(false)['summary'];
+        $guard   = new Duplicate_Tags\Guard_Settings();
+        $before  = $guard->get();
+        $stored  = $guard->save(array_fill_keys($families, true));
+        $after   = $detector->scan(false)['summary'];
+        $changed = $stored !== $before;
 
+        // Switching removal on is the fix, so it is fixed whenever the save
+        // changed a switch, even with duplicates left that ThinkRank does not
+        // print or a page cache still serves: the message names those. Only a
+        // run that changed no switch and left duplicates is not fixed (#1846).
         return [
-            'fixed'   => 0 === $after['duplicates'],
+            'fixed'   => $changed || 0 === $after['duplicates'],
             'message' => 0 === $after['duplicates']
                 ? __('Duplicate tags are now removed. Each tag on the pages checked is printed once.', 'thinkrank')
                 : __('Removal is on, but some duplicates remain: they are not copies of tags ThinkRank prints, or a page cache is still serving the old page.', 'thinkrank'),
@@ -579,6 +587,8 @@ class SEO_Analyzer_Fixer {
      * sees progress and can stop.
      *
      * @return array
+     * @throws \ThinkRank\AI\Rate_Limit_Exception When the AI provider refused
+     *                                            the batch before it filled an image.
      */
     private function fix_image_alt_text(): array {
         // bulk_fill_missing_alt() pages by ATTACHMENT offset, so a caller that
@@ -586,7 +596,7 @@ class SEO_Analyzer_Fixer {
         // images have alt text they are skipped, `remaining` never moves, and
         // the "run the fix again to continue" message is an instruction that
         // cannot work. Carry the pager position across clicks.
-        $manager = new Image_SEO_Manager();
+        $manager = $this->image_seo_manager();
 
         // Nothing missing means nothing to walk. Without this the pager still
         // marches through the library reporting `remaining` from the total
@@ -614,9 +624,26 @@ class SEO_Analyzer_Fixer {
         ]);
 
         $updated     = (int) ($result['updated'] ?? 0);
-        $remaining   = (int) ($result['remaining'] ?? 0);
         $done        = !empty($result['done']);
         $low_quality = (int) ($result['skipped_low_quality'] ?? 0);
+
+        // The provider refused a request: the batch stopped at that image,
+        // left it as it was, and next_offset points at it (#1627).
+        $rate_limited = isset($result['rate_limited']) && is_array($result['rate_limited'])
+            ? $result['rate_limited']
+            : null;
+
+        // The batch's own `remaining` counts the ATTACHMENTS after its offset,
+        // with or without alt text, so a library of 46 images with 11 missing
+        // reported "46 still to go". Report the images still missing alt text
+        // instead, which is what the message and the audit both mean (#1844).
+        // A finished walk has nothing left it can fill: what is still missing
+        // then is filler the format would give, which the note below names,
+        // and a caller looping on `remaining` must be able to stop.
+        $remaining = $done ? 0 : (int) ($manager->get_media_alt_stats()['missing'] ?? 0);
+        if (0 === $remaining && null === $rate_limited) {
+            $done = true;
+        }
 
         $low_quality_note = self::low_quality_note($low_quality);
 
@@ -626,6 +653,20 @@ class SEO_Analyzer_Fixer {
             delete_option(self::ALT_FIX_OFFSET_OPTION);
         } else {
             update_option(self::ALT_FIX_OFFSET_OPTION, (int) ($result['next_offset'] ?? 0), false);
+        }
+
+        // Refused before a single image was filled: nothing changed, so it is
+        // not a fix. Answered as one, the Fix button showed "Added alt text to
+        // 0 images" in green and told the person to run it again, which on a
+        // used-up quota spends another refused request per click (#1844). The
+        // pager stays on the refused image, so the next run starts there.
+        if (null !== $rate_limited && 0 === $updated) {
+            throw new \ThinkRank\AI\Rate_Limit_Exception(
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain text for JSON, see fix().
+                self::rate_limit_note($rate_limited, false),
+                (int) ($rate_limited['retry_after'] ?? 0),
+                !empty($rate_limited['long_term'])
+            );
         }
 
         // A batch that changed nothing and has nothing left to walk is not a
@@ -643,18 +684,29 @@ class SEO_Analyzer_Fixer {
             ];
         }
 
-        $message = $remaining > 0
-            ? sprintf(
-                /* translators: 1: images updated in this batch, 2: images still to process. */
+        if (null !== $rate_limited) {
+            // Some images were filled before the refusal: a fix, but one that
+            // must say it stopped and when it can go on, not "run it again".
+            $message = sprintf(
+                /* translators: 1: images updated in this batch, 2: images still without alt text. */
+                __('Added alt text to %1$d images. %2$d still to go.', 'thinkrank'),
+                $updated,
+                $remaining
+            ) . ' ' . self::rate_limit_note($rate_limited, true);
+        } elseif ($remaining > 0) {
+            $message = sprintf(
+                /* translators: 1: images updated in this batch, 2: images still without alt text. */
                 __('Added alt text to %1$d images. %2$d still to go. Run the fix again to continue.', 'thinkrank'),
                 $updated,
                 $remaining
-            )
-            : sprintf(
+            );
+        } else {
+            $message = sprintf(
                 /* translators: %d: number of images updated. */
                 __('Added alt text to %d images. Your media library is done.', 'thinkrank'),
                 $updated
             );
+        }
 
         // AI mode: some images fell back to the template, or kept what they
         // had, because the vision call failed. Say why (#1039).
@@ -680,15 +732,79 @@ class SEO_Analyzer_Fixer {
             $message .= ' ' . implode(' ', $warnings);
         }
 
+        $data = [
+            'updated'             => $updated,
+            'remaining'           => $remaining,
+            'skipped_low_quality' => $low_quality,
+        ];
+
+        if (null !== $rate_limited) {
+            $data['rate_limited'] = [
+                'retry_after' => (int) ($rate_limited['retry_after'] ?? 0),
+                'long_term'   => !empty($rate_limited['long_term']),
+                'message'     => (string) ($rate_limited['message'] ?? ''),
+            ];
+        }
+
         return [
             'fixed'   => true,
             'message' => $message,
-            'data'    => [
-                'updated'             => $updated,
-                'remaining'           => $remaining,
-                'skipped_low_quality' => $low_quality,
-            ],
+            'data'    => $data,
         ];
+    }
+
+    /**
+     * The Image SEO manager the alt text fix runs.
+     *
+     * @since 2.26.2
+     * @return Image_SEO_Manager
+     */
+    protected function image_seo_manager(): Image_SEO_Manager {
+        return new Image_SEO_Manager();
+    }
+
+    /**
+     * What to tell the person when the AI provider refused the alt text fill.
+     *
+     * Carries the provider's own words, and says when the fix can go on: a
+     * short limit lifts after retry_after seconds, a quota (a daily limit or
+     * a spent balance) only when the provider resets it, so running the fix
+     * again sooner only spends another refused request (#1844).
+     *
+     * @since 2.26.2
+     * @param array<string, mixed> $rate_limited The batch's rate_limited report.
+     * @param bool                 $some_filled  Whether the batch filled any image first.
+     * @return string
+     */
+    private static function rate_limit_note(array $rate_limited, bool $some_filled): string {
+        $provider = trim((string) ($rate_limited['message'] ?? ''));
+        $provider = '' !== $provider
+            ? rtrim($provider, '. ') . '.'
+            : __('Your AI provider refused the request (429).', 'thinkrank');
+
+        $left = $some_filled
+            ? __('The AI provider stopped the rest, so they were left as they were.', 'thinkrank')
+            : __('No alt text was written.', 'thinkrank');
+
+        $retry_after = (int) ($rate_limited['retry_after'] ?? 0);
+        if (!empty($rate_limited['long_term'])) {
+            $next = __('Run the fix again after your provider resets the quota, or raise it in your provider account.', 'thinkrank');
+        } elseif ($retry_after > 0) {
+            $next = sprintf(
+                /* translators: %d: seconds the AI provider asked to wait. */
+                _n(
+                    'Wait %d second, then run the fix again to continue.',
+                    'Wait %d seconds, then run the fix again to continue.',
+                    $retry_after,
+                    'thinkrank'
+                ),
+                $retry_after
+            );
+        } else {
+            $next = __('Wait a minute, then run the fix again to continue.', 'thinkrank');
+        }
+
+        return $provider . ' ' . $left . ' ' . $next;
     }
 
     /**

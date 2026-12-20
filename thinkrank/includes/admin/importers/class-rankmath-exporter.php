@@ -2084,8 +2084,9 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
      * already map to the include_posts / pages / categories / tags flags
      * above; every other switch was dropped, so a custom post type or
      * taxonomy the site owner had taken out of Rank Math's sitemap was
-     * published again after the import (#1794). Only values Rank Math
-     * actually stored are carried, for whatever slugs it stored them, and the
+     * published again after the import (#1794). Every value Rank Math stored
+     * is carried, for whatever slugs it stored them; a type with no stored
+     * switch is carried as excluded, the way Rank Math reads it (#1838). The
      * migration decides which of those types ThinkRank can emit.
      *
      * @since 2.26.0
@@ -2113,6 +2114,60 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
             }
 
             $out[$group][$slug] = 'on' === $value;
+        }
+
+        // Rank Math reads a switch it never stored as off: Settings::get()
+        // falls back to false, and both sitemap providers drop the type on it.
+        // It only writes these keys at install, in its wizard or when the
+        // Sitemap screen is saved, so a type registered later (WooCommerce
+        // added after Rank Math, a CPT plugin) has no key and was never in its
+        // sitemap. Carry that as an exclusion too, or the import publishes a
+        // child sitemap the site never had (#1838). Only types ThinkRank's own
+        // sitemap would emit are listed; the migration narrows further.
+        if (!empty($sitemap)) {
+            foreach ($this->rm_unstored_sitemap_types($sitemap, $built_in) as $group => $slugs) {
+                foreach ($slugs as $slug) {
+                    $out[$group][$slug] = false;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Post types and taxonomies this site registers that ThinkRank's sitemap
+     * would emit and Rank Math holds no sitemap switch for.
+     *
+     * @since 2.26.2
+     *
+     * @param array $sitemap  rank-math-options-sitemap.
+     * @param array $built_in ['post_type' => slugs, 'taxonomy' => slugs] mapped elsewhere.
+     * @return array{post_type: string[], taxonomy: string[]}
+     */
+    private function rm_unstored_sitemap_types(array $sitemap, array $built_in): array {
+        $registered = [
+            'post_type' => function_exists('get_post_types') ? (array) get_post_types([], 'names') : [],
+            'taxonomy'  => function_exists('get_taxonomies') ? (array) get_taxonomies([], 'names') : [],
+        ];
+        $prefix = ['post_type' => 'pt_', 'taxonomy' => 'tax_'];
+        $out = ['post_type' => [], 'taxonomy' => []];
+
+        foreach ($registered as $group => $slugs) {
+            foreach ($slugs as $slug) {
+                if (!is_string($slug) || '' === $slug || in_array($slug, $built_in[$group], true)
+                    || array_key_exists($prefix[$group] . $slug . '_sitemap', $sitemap)) {
+                    continue;
+                }
+
+                $emitted = 'post_type' === $group
+                    ? \ThinkRank\SEO\Content_Type_Settings::sitemap_accepts_post_type($slug)
+                    : \ThinkRank\SEO\Content_Type_Settings::sitemap_accepts_taxonomy($slug);
+
+                if ($emitted) {
+                    $out[$group][] = $slug;
+                }
+            }
         }
 
         return $out;
@@ -2203,16 +2258,26 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
     /**
      * Per-taxonomy title and description templates (`tax_{taxonomy}_title`,
      * `tax_{taxonomy}_description`), in the shape migrate_archive_templates()
-     * consumes (#1425).
+     * consumes (#1425), plus `noindex` when the taxonomy's own robots
+     * (`tax_{taxonomy}_custom_robots` on) say noindex, for
+     * migrate_archive_noindex() (#1872).
+     *
+     * @since 2.28.0 Carries the taxonomy's noindex.
      *
      * @param array $titles Rank Math titles option
-     * @return array taxonomy => {title_template?, description_template?}
+     * @return array taxonomy => {title_template?, description_template?, noindex?}
      */
     private function extract_rm_taxonomy_settings(array $titles): array {
         $settings = [];
 
         foreach (get_taxonomies(['public' => true], 'names') as $taxonomy) {
             $entry = $this->rm_archive_templates($titles, "tax_{$taxonomy}", self::RM_TERM_TOKENS);
+            // Rank Math reads the taxonomy's robots only with its custom
+            // robots switched on, for a term without robots of its own.
+            if (($titles["tax_{$taxonomy}_custom_robots"] ?? 'off') === 'on'
+                && in_array('noindex', Safe_Unserializer::to_array($titles["tax_{$taxonomy}_robots"] ?? []), true)) {
+                $entry['noindex'] = true;
+            }
             if (!empty($entry)) {
                 $settings[$taxonomy] = $entry;
             }

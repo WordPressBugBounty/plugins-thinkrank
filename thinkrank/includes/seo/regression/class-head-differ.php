@@ -50,6 +50,8 @@ class Head_Differ {
      * @param array<string, mixed> $before  Previous snapshot.
      * @param array<string, mixed> $after   Current snapshot.
      * @param string[]             $reasons Why a change would be expected (empty: nobody edited anything).
+     * @param array<string, mixed>|null $last_ok The last snapshot that answered 200, when `$before` did
+     *                                           not: the head the page had before it went down (#1890).
      * @return array{
      *     changed: bool,
      *     expected: bool,
@@ -58,24 +60,29 @@ class Head_Differ {
      *     changes: array<int, array{code: string, field: string, severity: string, message: string, before: string, after: string}>
      * }
      */
-    public static function diff(array $before, array $after, array $reasons = []): array {
+    public static function diff(array $before, array $after, array $reasons = [], ?array $last_ok = null): array {
         $changes = self::status_changes($before, $after);
 
         // Only two 200 responses have heads worth comparing. Diffing an error
         // template against the page would bury the one finding that matters —
         // the status — under "title removed", "schema removed", and so on.
-        if (200 === (int) ($before['status'] ?? 0) && 200 === (int) ($after['status'] ?? 0)) {
+        // A page coming back from an error is compared with the head it had
+        // before it went down: a noindex it came back with is the finding
+        // Regression Guard exists for (#1890).
+        $head = 200 === (int) ($before['status'] ?? 0) ? $before : $last_ok;
+
+        if (null !== $head && 200 === (int) ($head['status'] ?? 0) && 200 === (int) ($after['status'] ?? 0)) {
             $changes = array_merge(
                 $changes,
-                self::title_changes($before, $after),
-                self::description_changes($before, $after),
-                self::robots_changes($before, $after),
-                self::canonical_changes($before, $after),
-                self::schema_changes($before, $after),
-                self::social_changes($before, $after),
-                self::hreflang_changes($before, $after),
-                self::h1_changes($before, $after),
-                self::duplicate_tag_changes($before, $after)
+                self::title_changes($head, $after),
+                self::description_changes($head, $after),
+                self::robots_changes($head, $after),
+                self::canonical_changes($head, $after),
+                self::schema_changes($head, $after),
+                self::social_changes($head, $after),
+                self::hreflang_changes($head, $after),
+                self::h1_changes($head, $after),
+                self::duplicate_tag_changes($head, $after)
             );
         }
 

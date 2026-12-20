@@ -155,8 +155,10 @@ class Claude_Client {
         } catch (\Exception $e) {
             // An account or model that refuses the format (structured outputs
             // are not offered for every model in every organization) answers
-            // 400 naming it. The prompt still asks for JSON, so the request
-            // is worth one more try as text rather than a failure.
+            // 400 naming it, and a schema too large to compile into a grammar
+            // is refused the same way (#1867). The prompt still asks for JSON,
+            // so the request is worth one more try as text rather than a
+            // failure; the caller still validates what comes back.
             if (!isset($body['output_config']['format']) || !self::is_format_rejection($e->getMessage())) {
                 throw $e;
             }
@@ -210,12 +212,37 @@ class Claude_Client {
     }
 
     /**
+     * Words in a 400 that mean the API refused the output format.
+     *
+     * The first four name the format itself. The rest are how the API turns
+     * down a schema it will not compile: "The compiled grammar is too large,
+     * which would cause performance issues. Simplify your tool schemas or
+     * reduce the number of strict tools." (#1867), or a schema "too complex"
+     * for compilation. The brief request sends no tools, so a 400 that talks
+     * about a schema or a grammar can only be about the format.
+     *
+     * @since 2.28.0
+     * @var string[]
+     */
+    private const FORMAT_REJECTION_NEEDLES = [
+        'output_config',
+        'json_schema',
+        'structured output',
+        'format',
+        'grammar',
+        'schema',
+        'too complex',
+    ];
+
+    /**
      * Whether a request error is the API refusing the output format.
      *
-     * Only a 400 whose message names the format is; any other 400 (a bad
-     * model ID, a prompt over the context window) would fail again as text.
+     * Only a 400 whose message names the format, or a schema the API will not
+     * compile, is; any other 400 (a bad model ID, a prompt over the context
+     * window, max_tokens over the model's limit) would fail again as text.
      *
      * @since 2.26.0
+     * @since 2.28.0 Also a schema refused as too large or too complex (#1867).
      *
      * @param string $message Exception message from make_request().
      * @return bool
@@ -226,7 +253,7 @@ class Claude_Client {
         }
 
         $message = strtolower($message);
-        foreach (['output_config', 'json_schema', 'structured output', 'format'] as $needle) {
+        foreach (self::FORMAT_REJECTION_NEEDLES as $needle) {
             if (false !== strpos($message, $needle)) {
                 return true;
             }
@@ -615,6 +642,9 @@ class Claude_Client {
         if (!is_array($data)) {
             throw new \Exception('Unexpected non-array response from Claude API');
         }
+
+        // The reply is billed: count its output for the Usages cost estimate.
+        Usage_Meter::add($data);
 
         return $data;
     }

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ThinkRank\Abilities\Settings;
 
 use ThinkRank\Abilities\Ability_Base;
+use ThinkRank\SEO\Acf_Image_Alt;
 use ThinkRank\SEO\Image_SEO_Manager;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -50,7 +51,7 @@ class Update_Image_Seo_Settings extends Ability_Base {
 	public function __construct() {
 		$this->id          = 'thinkrank/update-image-seo-settings';
 		$this->label       = __( 'Update ThinkRank Image SEO Settings', 'thinkrank' );
-		$this->description = __( 'Update ThinkRank image SEO settings, which control automatic alt/title injection, the token-based formats used to generate them, and whether generated alt text is persisted to the Media Library, and alt_source. Setting alt_source to ai makes every later alt text fill (fill-missing-alt-text, the analyzer fix, auto-fill on upload) send each image to the AI provider, which costs money per image: ask the user before switching it on, and check get-ai-budget. Switching to ai is refused while no AI provider that can read images is set up, or while AI is paused. media_ai_caption and media_ai_description make those AI fills also write the image caption and description; themes print the caption on the page, so ask the user first. Read the current values with get-image-seo-settings first; only the keys you pass are changed, and settings in the result is what was stored.', 'thinkrank' );
+		$this->description = __( 'Update ThinkRank image SEO settings, which control automatic alt/title injection, the token-based formats used to generate them, and whether generated alt text is persisted to the Media Library, and alt_source. Setting alt_source to ai makes every later alt text fill (fill-missing-alt-text, the analyzer fix, auto-fill on upload) send each image to the AI provider, which costs money per image: ask the user before switching it on, and check get-ai-budget. Switching to ai is refused while no AI provider that can read images is set up, or while AI is paused. media_ai_caption and media_ai_description make those AI fills also write the image caption and description; themes print the caption on the page, so ask the user first. acf_alt_pairs replaces the whole list of ACF Image field to ACF Text field pairs (pass [] to remove them all); keys must come from acf_fields in get-image-seo-settings. Read the current values with get-image-seo-settings first; only the keys you pass are changed, and settings in the result is what was stored.', 'thinkrank' );
 	}
 
 	/**
@@ -109,6 +110,7 @@ class Update_Image_Seo_Settings extends Ability_Base {
 							'enum'        => Image_SEO_Manager::ALT_SOURCES,
 							'description' => __( 'template builds alt text from the file name or title; ai has the AI provider describe each image, one paid request per image.', 'thinkrank' ),
 						],
+						'acf_alt_pairs'       => Get_Image_Seo_Settings::pairs_schema(),
 					],
 				],
 			],
@@ -190,6 +192,47 @@ class Update_Image_Seo_Settings extends Ability_Base {
 
 			$merged['alt_source'] = $source;
 			$found                = true;
+		}
+
+		if ( array_key_exists( 'acf_alt_pairs', $settings ) ) {
+			if ( ! is_array( $settings['acf_alt_pairs'] ) ) {
+				return new \WP_Error(
+					'thinkrank_invalid_acf_alt_pairs',
+					__( 'acf_alt_pairs must be a list of { image_field, text_field } objects.', 'thinkrank' ),
+					[ 'status' => 400 ]
+				);
+			}
+
+			$pairs = Acf_Image_Alt::normalize_pairs( $settings['acf_alt_pairs'] );
+			if ( count( $pairs ) !== count( $settings['acf_alt_pairs'] ) ) {
+				return new \WP_Error(
+					'thinkrank_invalid_acf_alt_pairs',
+					sprintf(
+						/* translators: %d: most pairs allowed. */
+						__( 'Every acf_alt_pairs row needs an image_field and a text_field ACF field key (field_...), each pair once, at most %d pairs.', 'thinkrank' ),
+						Acf_Image_Alt::MAX_PAIRS
+					),
+					[ 'status' => 400 ]
+				);
+			}
+
+			// Checked only while ACF is active: without it the fields cannot
+			// be listed, and the pairs are kept for when it is back.
+			$unknown = Acf_Image_Alt::unknown_keys( $pairs );
+			if ( [] !== $unknown ) {
+				return new \WP_Error(
+					'thinkrank_unknown_acf_field',
+					sprintf(
+						/* translators: %s: comma-separated ACF field keys. */
+						__( 'These keys are not an ACF Image field (image_field) or an ACF Text or Text Area field (text_field) of a field group: %s. Read acf_fields from get-image-seo-settings.', 'thinkrank' ),
+						implode( ', ', $unknown )
+					),
+					[ 'status' => 400 ]
+				);
+			}
+
+			$merged['acf_alt_pairs'] = $pairs;
+			$found                   = true;
 		}
 
 		if ( ! $found ) {

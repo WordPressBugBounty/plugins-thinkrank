@@ -43,7 +43,7 @@ class Settings {
      *
      * @since 1.28.0
      */
-    const DEFAULT_OPENAI_MODEL     = 'gpt-5-nano';
+    const DEFAULT_OPENAI_MODEL     = 'gpt-6-luna';
     const DEFAULT_CLAUDE_MODEL     = 'claude-sonnet-5';
     const DEFAULT_GEMINI_MODEL     = 'gemini-3.5-flash';
     const DEFAULT_OPENROUTER_MODEL = 'openai/gpt-4o-mini';

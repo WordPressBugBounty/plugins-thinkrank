@@ -89,11 +89,21 @@ class Setup_Wizard_Endpoint extends WP_REST_Controller {
      * Counters a wizard migration can report as left in the source plugin:
      * items that need ThinkRank Pro or that Pro refused, posts whose FAQ/HowTo
      * blocks did not convert, types the site could not restore, schema with
-     * no ThinkRank home and schema staged in the editor but not deployed.
+     * no ThinkRank home, schema staged in the editor but not deployed, and
+     * records whose ThinkRank value was kept over a different source value.
      *
      * @var string[]
      */
-    const LEFT_BEHIND_COUNTERS = ['pro_required', 'rejected', 'failed', 'unrestored_types', 'schema_not_imported', 'schema_staged'];
+    const LEFT_BEHIND_COUNTERS = ['pro_required', 'rejected', 'failed', 'unrestored_types', 'schema_not_imported', 'schema_staged', 'kept'];
+
+    /**
+     * Most migration notices stored with a wizard migration record. The
+     * migrator raises one per kind, so this is a ceiling, not a cut.
+     *
+     * @since 2.26.2
+     * @var int
+     */
+    const LEFT_BEHIND_NOTICES_MAX = 20;
 
     /**
      * Register API routes.
@@ -341,10 +351,16 @@ class Setup_Wizard_Endpoint extends WP_REST_Controller {
     }
 
     /**
-     * Keep only the known left-behind counters, as positive integers.
+     * Keep only the known left-behind counters, as positive integers, and the
+     * migration's notices as plain-text key/message pairs (#1836).
+     *
+     * The notices are the migrator's own sentences, echoed back by the wizard
+     * so a refresh shows them again. They are stored as plain text, one per
+     * key, and capped.
      *
      * @param mixed $raw Request value.
-     * @return array<string, int> Non-zero counters; [] for a clean run.
+     * @return array<string, mixed> Non-zero counters plus `notices` when
+     *                              there are any; [] for a clean run.
      */
     public static function sanitize_left_behind($raw): array {
         if (!is_array($raw)) {
@@ -359,7 +375,40 @@ class Setup_Wizard_Endpoint extends WP_REST_Controller {
             }
         }
 
+        $notices = self::sanitize_notices($raw['notices'] ?? null);
+        if (!empty($notices)) {
+            $counts['notices'] = $notices;
+        }
+
         return $counts;
+    }
+
+    /**
+     * The migration notices of a `left_behind` payload, as plain text.
+     *
+     * @since 2.26.2
+     * @param mixed $raw The `notices` value.
+     * @return array<int, array{key: string, message: string}>
+     */
+    private static function sanitize_notices($raw): array {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $notices = [];
+        foreach ($raw as $notice) {
+            if (!is_array($notice) || count($notices) >= self::LEFT_BEHIND_NOTICES_MAX) {
+                continue;
+            }
+            $key     = is_scalar($notice['key'] ?? null) ? sanitize_key((string) $notice['key']) : '';
+            $message = is_scalar($notice['message'] ?? null) ? sanitize_text_field((string) $notice['message']) : '';
+            if ($key === '' || $message === '' || isset($notices[$key])) {
+                continue;
+            }
+            $notices[$key] = ['key' => $key, 'message' => $message];
+        }
+
+        return array_values($notices);
     }
 
     /**

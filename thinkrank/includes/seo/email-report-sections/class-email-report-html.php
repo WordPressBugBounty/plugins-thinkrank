@@ -86,10 +86,11 @@ final class Email_Report_Html {
     }
 
     /**
-     * One stat tile: icon circle, label, big number, change pill. Returns a
-     * <td> — pair them with stat_grid().
+     * One stat tile: icon circle, label, big number, change pill and an
+     * optional muted hint line under the number. Returns a <td> — pair them
+     * with stat_grid().
      *
-     * @param array{label:string,value:string,change?:string,icon?:string} $stat
+     * @param array{label:string,value:string,change?:string,icon?:string,hint?:string} $stat
      */
     public static function stat(array $stat): string {
         $icon = '';
@@ -104,6 +105,9 @@ final class Email_Report_Html {
             . '<div style="font-size:28px;font-weight:800;color:' . self::INK . ';letter-spacing:-0.02em;line-height:1.15;margin-top:2px;">'
             . esc_html($stat['value']) . '</div>'
             . ($stat['change'] ?? '')
+            . (!empty($stat['hint'])
+                ? '<div style="font-size:12px;color:' . self::MUTED . ';margin-top:4px;">' . esc_html((string) $stat['hint']) . '</div>'
+                : '')
             . '</td></tr></table></td>';
     }
 

@@ -514,6 +514,10 @@ class Manager {
         // One-time: re-run the import redactor over a Rank Math snapshot stored
         // by a version whose deny-list was shorter.
         \ThinkRank\Admin\Importers\Snapshot_Scrubber::maybe_scrub();
+
+        // One-time: remember SEOPress's /sitemaps.xml for a site migrated
+        // before the migration stored it, so the old URL redirects (#1837).
+        \ThinkRank\Admin\Importers\Legacy_Sitemap_Backfill::maybe_run();
     }
 
     /**

@@ -121,10 +121,38 @@ class OpenAI_Client {
      */
     public function __construct(string $api_key, string $model = \ThinkRank\Core\Settings::DEFAULT_OPENAI_MODEL, int $timeout = 30, string $base_url = self::API_BASE_URL) {
         $this->api_key = $api_key;
-        $this->model = $model;
         $this->timeout = $timeout;
         $base_url = rtrim(trim($base_url), '/');
         $this->base_url = '' !== $base_url ? $base_url : self::API_BASE_URL;
+        // Only OpenAI's own API retires these ids: a user-named server keeps
+        // whatever id it was given, since it may well serve one by that name.
+        $this->model = $this->is_custom_endpoint() ? $model : self::normalize_model($model);
+    }
+
+    /**
+     * Remap OpenAI model IDs that OpenAI has shut down to their successors.
+     *
+     * OpenAI shut down gpt-5, gpt-5-mini and gpt-5-nano on 11 Dec 2026, and a
+     * saved or default model from an older release then fails every request
+     * (#1893). Each one is self-healed to the replacement OpenAI names on its
+     * deprecations page, the same way Claude_Client::normalize_model() does for
+     * retired Claude ids. A model not in this list, including a current model
+     * or a user-entered custom ID, is returned unchanged.
+     *
+     * @param string $model Model ID from settings.
+     * @return string A usable model ID.
+     */
+    public static function normalize_model(string $model): string {
+        $retired = [
+            'gpt-5'                 => 'gpt-6.2-sol',
+            'gpt-5-2025-08-07'      => 'gpt-6.2-sol',
+            'gpt-5-mini'            => 'gpt-6.1-terra',
+            'gpt-5-mini-2025-08-07' => 'gpt-6.1-terra',
+            'gpt-5-nano'            => 'gpt-6-luna',
+            'gpt-5-nano-2025-08-07' => 'gpt-6-luna',
+        ];
+
+        return $retired[$model] ?? $model;
     }
 
     /**
@@ -225,6 +253,10 @@ class OpenAI_Client {
         ];
         
         $options = array_merge($default_options, $options);
+        // Callers may override the model via $options; self-heal retired IDs here too.
+        if (!$this->is_custom_endpoint()) {
+            $options['model'] = self::normalize_model((string) $options['model']);
+        }
 
         $body = $this->build_chat_completion_body($prompt, $options);
 
@@ -266,13 +298,16 @@ class OpenAI_Client {
             // temperature, top_p, frequency_penalty, presence_penalty are not supported
             $body['max_completion_tokens'] = $safe_tokens;
 
-            // GPT-5 models accept reasoning_effort ('minimal'…'high'). Callers
+            // GPT-5 and GPT-6 models accept reasoning_effort. Callers
             // wanting a quick answer pass a low level so hidden reasoning
             // can't consume the whole completion budget and return empty
-            // text. Only the GPT-5
-            // family gets it: o1 rejects the parameter outright.
-            if (isset($options['reasoning_effort']) && str_starts_with($options['model'], 'gpt-5')) {
-                $body['reasoning_effort'] = (string) $options['reasoning_effort'];
+            // text. Only those families get it: o1 rejects the parameter
+            // outright.
+            if (isset($options['reasoning_effort'])) {
+                $effort = self::reasoning_effort_for($options['model'], (string) $options['reasoning_effort']);
+                if ('' !== $effort) {
+                    $body['reasoning_effort'] = $effort;
+                }
             }
         } else {
             // Standard models support all parameters
@@ -336,17 +371,39 @@ class OpenAI_Client {
 
         return $this->parse_analysis_response($response);
     }
+    /**
+     * The reasoning_effort value to send for a model, or '' to send none.
+     *
+     * The GPT-5 family takes 'minimal'…'high'. The GPT-6 family has no
+     * 'minimal' (luna and terra start at 'none', sol at 'low' and rejects
+     * 'none'), so 'minimal' becomes 'low', the lowest level all of them accept.
+     *
+     * @param string $model  Model ID.
+     * @param string $effort Requested level.
+     * @return string Level to send, or '' when the model takes no reasoning_effort.
+     */
+    public static function reasoning_effort_for(string $model, string $effort): string {
+        if (str_starts_with($model, 'gpt-5')) {
+            return $effort;
+        }
+
+        if (str_starts_with($model, 'gpt-6')) {
+            return 'minimal' === $effort ? 'low' : $effort;
+        }
+
+        return '';
+    }
+
     private function is_reasoning_model(string $model): bool {
         // Models that require max_completion_tokens and restrict parameters (no temperature/top_p)
-        // Includes OpenAI o1/o3 series and GPT-5 family
+        // Includes OpenAI o1/o3 series and the GPT-5 and GPT-6 families
         $reasoning_models = [
             'o1-preview',
             'o1-mini',
             'o3-mini',
             'o3-2024-12-17',
             'gpt-5',
-            'gpt-5-mini',
-            'gpt-5-nano',
+            'gpt-6',
         ];
 
         // Check for exact matches or model prefixes
@@ -368,6 +425,15 @@ class OpenAI_Client {
     private function get_max_completion_tokens(string $model): int {
         // Model-specific token limits (completion tokens, not context)
         $token_limits = [
+            // GPT-6 series: same reasoning + content budgets as the GPT-5 tier
+            // each one replaces (all three can write up to 128K).
+            'gpt-6.2-sol' => 20480,
+            'gpt-6.1-terra' => 15360,
+            'gpt-6-luna' => 12288,
+            // Any other GPT-6 model (gpt-6.3-astra, a later point release) is
+            // a reasoning model too, and 4096 is gone before the answer starts.
+            'gpt-6' => 20480,
+
             // GPT-5 series (optimized for reasoning + content tokens based on usage data)
             'gpt-5' => 20480,        // 20K tokens for full GPT-5
             'gpt-5-mini' => 15360,   // 15K tokens for mini variant (increased)
@@ -714,6 +780,9 @@ class OpenAI_Client {
                 esc_html($this->get_endpoint_label())
             ));
         }
+
+        // The reply is billed: count its output for the Usages cost estimate.
+        Usage_Meter::add($data);
 
         return $data;
     }

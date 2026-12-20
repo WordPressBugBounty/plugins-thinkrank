@@ -4,7 +4,7 @@ Tags: seo, ai seo, schema, xml sitemap, google search console
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.27.0
+Stable tag: 2.28.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,19 +14,19 @@ AI SEO plugin for WordPress SEO: AI SEO tools, meta descriptions, focus keywords
 
 ThinkRank is an AI SEO plugin for WordPress that helps you write SEO titles and meta descriptions, optimize content around a focus keyword, add schema markup, generate XML sitemaps and an llms.txt file, and review Google Search Console data in your dashboard.
 
-Manage SEO inside WordPress or connect a compatible AI assistant through the built-in MCP server. Use your own AI provider key for generation, review the results, and control which tasks connected assistants can perform.
+Manage SEO inside WordPress or connect a compatible AI assistant through the built-in MCP server. Use your own AI provider key, review the results, and control what connected assistants can do.
 
 = AI SEO Titles and Meta Descriptions =
 
-Create and edit an SEO title (meta title) and meta description for posts, pages, products, and supported custom post types. Generate suggestions with AI, review the search preview, and adjust the wording before applying it. Use bulk optimization to review metadata across your content and find duplicate titles and descriptions.
+Create and edit an SEO title (meta title) and meta description for posts, pages, products, and supported custom post types. Generate suggestions with AI, review the search preview, and adjust the wording before applying it. Use the bulk SEO tools to edit meta tags, fill missing ones with AI, and find duplicate titles and descriptions.
 
 = Focus Keyword Optimization and Content Analysis =
 
-Choose a focus keyword and check how your content uses it in titles, descriptions, headings, and body text. ThinkRank provides an on-page SEO score and recommendations for links, readability, and content structure. Review suggestions in the editor as you improve each page.
+Choose a focus keyword and check how your content uses it in titles, descriptions, headings, and body text. Content analysis in the editor covers on-page SEO analysis, an SEO score, readability analysis, links, and content structure. Question Coverage uses AI to show which common questions about your topic a page answers and which it misses.
 
 = Schema Markup and Structured Data =
 
-Add JSON-LD schema markup for supported content types, including Article, FAQ, HowTo, Organization, Local Business, and Breadcrumb. Use structured data to describe your content to search engines. FAQ and HowTo blocks help you add structured content while writing; rich-result eligibility depends on the search engine and its requirements.
+Add JSON-LD schema markup for supported content types, including Article, FAQ, HowTo, Organization, Local Business, and Breadcrumb. Use Schema.org structured data to describe your content to search engines and support rich snippets; eligibility depends on the search engine and its requirements. Add FAQ and HowTo blocks while writing, or import schema from a URL.
 
 = XML Sitemap Generator =
 
@@ -34,7 +34,7 @@ Generate an XML sitemap to help search engines discover your public content. Cho
 
 = Google Search Console Inside WordPress =
 
-Connect Google Search Console to review clicks, impressions, search queries, and keyword opportunities without leaving your dashboard. Use those insights to decide which pages and metadata need attention. Core SEO settings work without connecting Google.
+Connect Google Search Console to review clicks, impressions, search queries, and keyword opportunities without leaving your dashboard. Run title experiments to test a new SEO title against the current one on real Google Search Console clicks.
 
 = Built-in MCP Server for AI Assistants =
 
@@ -44,22 +44,24 @@ An administrator enables MCP and approves each connection. Choose access by area
 
 = llms.txt Generator for AI Tools =
 
-Generate and maintain an llms.txt file: a Markdown index that points AI agents and tools to important content on your site. Treat it as a content-discovery aid for compatible tools. It does not guarantee Google rankings, AI Overview inclusion, or citations in AI answers.
+Generate and maintain an llms.txt file: a Markdown index that points AI agents and tools to important content on your site. Treat it as a content-discovery aid for compatible tools, not a Google ranking factor.
 
 = AEO and GEO: Prepare Content for AI Search =
 
-Answer engine optimization (AEO) and generative engine optimization (GEO) are about making your content easy for AI search tools to reach and read. The free plugin gives you checks and controls for both:
+Answer engine optimization (AEO) and generative engine optimization (GEO) mean structuring your content so AI search tools can reach it, read it, and find clear answers in it. The free plugin includes:
 
-* **Answer readiness checks** - see whether a page opens with a direct answer, uses question-style headings, includes a list or table, has enough depth, and was revised within the last year.
+* **Answer readiness checks** - see whether a page opens with a short, direct answer, has a question-style heading, includes a list or table, has at least 300 words, and was revised within the last year.
 * **AI crawler controls** - allow or disallow AI crawlers such as OAI-SearchBot, PerplexityBot, and GPTBot in robots.txt, grouped by what they do.
 * **AI traffic insights** - see visits referred by ChatGPT, Perplexity, Gemini, Claude, and Copilot, the pages they land on, and which AI crawlers fetch your site.
 * **AI Search (GEO) audit** - check crawler access, llms.txt, and answer-ready schema across your site.
 
-These tools cover what you control on your own site. ThinkRank does not promise AI visibility, rankings, or citations in AI answers.
+ThinkRank does not promise AI visibility, rankings, AI Overview inclusion, or citations in AI answers.
 
 = SEO Audit and Technical SEO =
 
-Run an SEO audit with the Site SEO Analyzer: a whole-site audit with a 0-100 score, the site-wide issues it found, and guidance on how to fix them. Manage canonical URLs, robots meta, robots.txt, breadcrumbs, Open Graph tags, and other social sharing metadata.
+Run an SEO audit with the Site SEO Analyzer. This site audit gives you a 0-100 score, finds issues such as a missing XML sitemap or images without alt text, and explains how to fix them. SEO Goals lists what to do next, and the SEO Timeline shows what changed on your site in the last 30 days.
+
+Manage canonical URLs, robots meta, robots.txt, breadcrumbs, Open Graph tags, and Twitter cards for social media sharing. Turn on Instant Indexing to notify search engines that support IndexNow when you publish or update content.
 
 = Image SEO and AI Alt Text =
 
@@ -67,7 +69,7 @@ Add missing image alt text and title attributes automatically from a format you 
 
 = WooCommerce SEO =
 
-Set SEO titles and meta descriptions for WooCommerce products, add product schema markup, and use the E-commerce sitemap mode. Choose where product brands are read from, and publish a product list in schema on shop and category pages. Advanced WooCommerce SEO tools are part of ThinkRank Pro.
+Set SEO titles and meta descriptions for WooCommerce products, add product schema markup, and use the E-commerce sitemap mode. Choose where product brand details come from, and add product list schema to shop and category pages. Advanced WooCommerce SEO tools are part of ThinkRank Pro.
 
 = Local SEO =
 
@@ -75,13 +77,13 @@ Add your business name, address, and opening hours, and publish Local Business s
 
 = Free SEO Features, AI Usage, and ThinkRank Pro =
 
-The free plugin includes core metadata controls, content analysis, schema controls, XML sitemaps, and a Google Search Console connection. AI generation requires your own supported provider key or a configured compatible endpoint. Provider usage charges may apply; ThinkRank does not sell AI credit packs.
+The features above are free unless marked as ThinkRank Pro. AI generation requires your own supported provider key or a configured compatible endpoint. Provider usage charges may apply; ThinkRank does not sell AI credit packs.
 
 ThinkRank Pro adds advanced tools such as redirects, 404 monitoring, broken-link checking, AI internal linking, keyword rank tracking, custom schema, advanced WooCommerce SEO, multi-location Local SEO, GA4 integration, and News and Video sitemaps.
 
 = Switch to ThinkRank =
 
-Use the setup wizard to import supported SEO data from Yoast SEO, Rank Math, AIOSEO, SEOPress, Squirrly SEO, or Slim SEO. ThinkRank supports Gutenberg, the Classic Editor, and popular page builders. Configure your SEO settings, review your imported data, and connect an AI provider or assistant when you need one.
+Use the setup wizard to import supported SEO data from Yoast SEO, Rank Math, AIOSEO, SEOPress, Squirrly SEO, or Slim SEO. ThinkRank supports Gutenberg, the Classic Editor, and popular page builders.
 
 == Installation ==
 
@@ -286,6 +288,20 @@ The assets are built from `src/` with `@wordpress/scripts` (webpack), which writ
 
 == Changelog ==
 
+= 2.28.0 =
+Release Date: 2026-12-20
+
+- New: The XML sitemap lists the archive page of every custom post type that has one
+- New: Image SEO fills missing alt text from an ACF Text field paired with an ACF Image field
+- Improved: Content analysis reads Bricks headings, images and ACF fields bound to dynamic data
+- Improved: OpenAI offers the GPT-6 models, and a saved GPT-5 model switches to its successor
+- Improved: Usage cost estimates use the output tokens your AI provider reports
+- Fixed: Regression Guard reports what changed after an outage and no longer reads a rate limit as one
+- Fixed: SEOPress, Rank Math, Yoast, AIOSEO and Squirrly migrations keep sitemap and noindex choices
+- Fixed: The setup wizard keeps the source plugin active when an import left something behind
+- Fixed: Quick Edit keeps %date% and %category% in a saved SEO title and description
+- Fixed: Minor Bulk Snippets, Site Audit, sitemap, WooCommerce and AI Insights issues
+
 = 2.27.0 =
 Release Date: 2026-12-14
 
@@ -333,26 +349,12 @@ Release Date: 2026-12-02
 - Fixed: Robots.txt no longer reads Out of sync when another plugin adds lines to it
 - Fixed: Content Type Matrix and Bulk Snippets show the no-index setting a page really inherits
 
-= 2.25.0 =
-Release Date: 2026-11-29
-
-- New: Robots.txt warns when a noindex page is blocked from crawling, and names the rule blocking it
-- New: The XML Sitemap screen opens with an overview, and each sitemap shows its own status and link
-- New: Leave content out of sitemaps by searching its title, and preview the styled sitemap colours
-- New: AI Crawlers are grouped by what they do, with one click to keep AI search and block the rest
-- Improved: Redesigned Robots.txt, Robots Meta and LLMs.txt screens whose switches save at once
-- Improved: Pages with many images load faster when Image SEO fills in alt and title text
-- Fixed: Your SEO title now reaches the browser tab on Divi and other Elegant Themes themes
-- Fixed: Pages using Elementor's own FAQ accordions no longer publish FAQ schema twice
-- Fixed: Alt text on upload works for large images, and AI share of visits is no longer overstated
-- Fixed: Minor LLMs.txt publish, translation loading and sitemap filename issues
-
 [See changelog for all versions](https://thinkrank.ai/changelog/).
 
 == Upgrade Notice ==
 
+= 2.28.0 =
+Adds custom post type archive pages to the XML sitemap and alt text from paired ACF fields. A saved OpenAI GPT-5 model, which OpenAI has shut down, now switches to GPT-6. Fixes gaps in SEOPress, Rank Math and Yoast migrations. Recommended for all sites.
+
 = 2.27.0 =
 Adds a Social Title Template for share cards, a switch for the local sitemap, and meta descriptions past 160 characters. Fixes breadcrumbs showing as a numbered list. If you use ThinkRank Pro, update it to 2.14.0 as well. Recommended for all sites.
-
-= 2.26.1 =
-The setup wizard now says before you import that the source SEO plugin will be deactivated, and no longer offers to deactivate one that is already inactive. Recommended for all sites.

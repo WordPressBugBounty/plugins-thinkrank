@@ -517,6 +517,9 @@ class OpenRouter_Client {
             throw new \Exception(sprintf('OpenRouter API error (%d): %s', (int) $shown_code, esc_html($this->describe_error($body_error))));
         }
 
+        // The reply is billed: count its output for the Usages cost estimate.
+        Usage_Meter::add($data);
+
         return $data;
     }
 

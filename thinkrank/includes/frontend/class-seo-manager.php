@@ -357,6 +357,9 @@ class SEO_Manager {
         add_filter('the_content', [$this, 'filter_content_images'], 99999);
         add_filter('post_thumbnail_html', [$this, 'filter_content_images'], 11, 2);
         add_filter('woocommerce_single_product_image_thumbnail_html', [$this, 'filter_content_images'], 11);
+        // An ACF image a template prints with wp_get_attachment_image() never
+        // reaches the_content; its paired ACF alt text is set here (#1869).
+        add_filter('wp_get_attachment_image_attributes', [$this, 'filter_attachment_image_alt'], 20, 2);
 
         // Bricks renders a page's content area through its own element tree
         // and never calls the_content, so neither filter above ever saw a
@@ -680,6 +683,22 @@ class SEO_Manager {
         }
 
         return $this->image_seo_manager->process_content($content, $post_id ? (int) $post_id : null);
+    }
+
+    /**
+     * Give a template-rendered attachment image its paired ACF alt text.
+     *
+     * @since 2.28.0
+     * @param mixed $attr       Image attributes.
+     * @param mixed $attachment Attachment post.
+     * @return mixed
+     */
+    public function filter_attachment_image_alt($attr, $attachment = null) {
+        if (!$this->image_seo_manager || !is_array($attr)) {
+            return $attr;
+        }
+
+        return $this->image_seo_manager->filter_attachment_image_attributes($attr, $attachment);
     }
 
     /**

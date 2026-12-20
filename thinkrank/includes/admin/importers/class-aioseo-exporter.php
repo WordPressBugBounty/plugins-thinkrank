@@ -608,7 +608,7 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
                     // title_formats, resolved by a different renderer.
                     'post_type_settings' => $this->extract_aioseo_post_type_settings($dynamic_sa),
                     // Per-taxonomy and post type archive templates (#1425).
-                    'taxonomy_settings'          => $this->extract_aioseo_archive_templates($dynamic_sa['taxonomies'] ?? [], self::TERM_ARCHIVE_TAGS),
+                    'taxonomy_settings'          => $this->extract_aioseo_taxonomy_settings($dynamic_sa['taxonomies'] ?? []),
                     'post_type_archive_settings' => $this->extract_aioseo_archive_templates($dynamic_sa['archives'] ?? [], self::POST_TYPE_ARCHIVE_TAGS),
                     'author_archives'    => $this->extract_aioseo_author_archives($archives),
                     'breadcrumb_settings' => $this->extract_aioseo_breadcrumbs(is_array($options['breadcrumbs'] ?? null) ? $options['breadcrumbs'] : []),
@@ -896,6 +896,29 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
 
             if (!empty($entry)) {
                 $settings[(string) $slug] = $entry;
+            }
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Per-taxonomy settings: the archive templates, plus `noindex` when
+     * AIOSEO noindexes the whole taxonomy (custom robots with noindex, or
+     * "Show in Search Results" off), for migrate_archive_noindex(). A
+     * taxonomy that sets robots and no template is carried too (#1872).
+     *
+     * @since 2.28.0
+     *
+     * @param mixed $nodes searchAppearance.taxonomies, keyed by taxonomy
+     * @return array taxonomy => {title_template?, description_template?, noindex?}
+     */
+    private function extract_aioseo_taxonomy_settings($nodes): array {
+        $settings = $this->extract_aioseo_archive_templates($nodes, self::TERM_ARCHIVE_TAGS);
+
+        foreach (is_array($nodes) ? $nodes : [] as $taxonomy => $node) {
+            if (is_array($node) && $this->archive_noindex($node)) {
+                $settings[(string) $taxonomy]['noindex'] = true;
             }
         }
 

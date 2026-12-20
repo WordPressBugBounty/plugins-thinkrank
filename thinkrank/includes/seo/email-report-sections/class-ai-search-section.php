@@ -4,7 +4,7 @@
  *
  * Reads the first-party tracker AI Insights already runs: referral sessions
  * from ChatGPT, Perplexity, Gemini, Claude, Copilot and the rest, their share
- * of all sessions, the top sources, crawler fetches and whether llms.txt is
+ * of uncached pageviews, the top sources, crawler fetches and whether llms.txt is
  * live. Rendered only when the tracker has recorded something (#742).
  *
  * @package ThinkRank
@@ -131,10 +131,17 @@ final class Ai_Search_Section implements Email_Report_Section_Interface {
                 'icon'   => 'ai',
             ]),
             Email_Report_Html::stat([
-                'label'  => __('Share of all sessions', 'thinkrank'),
+                'label'  => __('Share of uncached pageviews', 'thinkrank'),
                 'value'  => number_format_i18n((float) $payload['ai_share'], 1) . '%',
                 'change' => $share_change,
                 'icon'   => 'share',
+                // Same hint as the AI Insights tile: the share leaves out
+                // visits served from a page cache on both sides (#1588).
+                'hint'   => sprintf(
+                    /* translators: %s: pageviews the site rendered, cached pages not included. */
+                    __('of %s uncached pageviews', 'thinkrank'),
+                    number_format_i18n((int) $payload['baseline'])
+                ),
             ]),
         ];
 

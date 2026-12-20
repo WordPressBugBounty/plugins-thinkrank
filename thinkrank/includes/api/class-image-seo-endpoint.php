@@ -115,6 +115,19 @@ class Image_SEO_Endpoint extends WP_REST_Controller {
             ]
         );
 
+        // ACF Image and Text fields an alt text pair can name (#1869)
+        register_rest_route(
+            $this->namespace,
+            '/' . $this->rest_base . '/acf-fields',
+            [
+                [
+                    'methods' => 'GET',
+                    'callback' => [$this, 'get_acf_fields'],
+                    'permission_callback' => [$this, 'check_permissions']
+                ]
+            ]
+        );
+
         // Media Library alt-text coverage stats
         register_rest_route(
             $this->namespace,
@@ -226,6 +239,17 @@ class Image_SEO_Endpoint extends WP_REST_Controller {
             'success' => false,
             'message' => __('Failed to update settings', 'thinkrank')
         ], 500);
+    }
+
+    /**
+     * ACF Image fields and Text / Text Area fields offered for alt text pairs
+     *
+     * @since 2.28.0
+     * @param WP_REST_Request $request API request object
+     * @return WP_REST_Response API response
+     */
+    public function get_acf_fields(WP_REST_Request $request): WP_REST_Response {
+        return new WP_REST_Response(\ThinkRank\SEO\Acf_Image_Alt::available_fields(), 200);
     }
 
     /**

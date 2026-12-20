@@ -53,6 +53,7 @@ import {
 	writeFilters,
 	changedFields,
 	mergeSuggestion,
+	generateRequestData,
 	inheritedValue,
 	shownValue,
 	capRun,
@@ -545,6 +546,7 @@ const BulkSnippetsTab = () => {
 				const response = await apiFetch({
 					path: `${PATH}/${id}/generate`,
 					method: 'POST',
+					data: generateRequestData(edits[id]),
 				});
 				if (!isCurrent()) {
 					return; // Screen left or run superseded mid-request.

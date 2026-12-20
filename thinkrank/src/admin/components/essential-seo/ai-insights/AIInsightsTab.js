@@ -871,7 +871,10 @@ const TrafficPanel = () => {
 						/>
 						<MetricCard
 							icon={TrendIcon}
-							label={__('Share of all visits', 'thinkrank')}
+							label={__(
+								'Share of uncached pageviews',
+								'thinkrank'
+							)}
 							value={`${data.ai_share}%`}
 							hint={sprintf(
 								/* translators: %s: pageviews the site rendered, cached pages not included. */

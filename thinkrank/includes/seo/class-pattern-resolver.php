@@ -576,6 +576,20 @@ class Pattern_Resolver {
     public const PREVIEW_VALUE_LENGTH = 300;
 
     /**
+     * The WooCommerce meta keys behind the product tokens that read them.
+     * get_price() reads `_price`, which WooCommerce derives from the regular
+     * and sale prices, so all three back %price%.
+     *
+     * @since 2.26.2
+     */
+    private const PRODUCT_META_TOKENS = [
+        '_price'         => ['%price%'],
+        '_regular_price' => ['%price%'],
+        '_sale_price'    => ['%price%', '%sale_price%'],
+        '_sku'           => ['%sku%'],
+    ];
+
+    /**
      * Custom field values for the editor's live preview, keyed as the
      * client-side resolver reads them (`customfield(key)`).
      *
@@ -661,20 +675,60 @@ class Pattern_Resolver {
             return false;
         }
 
-        $templates = [
-            (string) get_post_meta($post_id, self::META_TITLE, true),
-            (string) get_post_meta($post_id, self::META_DESCRIPTION, true),
-            self::template_for($post_id, 'title', self::DEFAULT_TITLE),
-            self::template_for($post_id, 'description', self::DEFAULT_DESCRIPTION),
-        ];
-
-        foreach (self::custom_field_keys($templates) as $named) {
+        foreach (self::custom_field_keys(self::templates_of($post_id)) as $named) {
             if (0 === strcasecmp($named, $key)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Whether a product's SEO title or description reads a WooCommerce
+     * meta key through a product token.
+     *
+     * WooCommerce keeps the price and SKU in protected meta and saves them
+     * without saving the post, so reads_custom_field() never matches them
+     * (#1849). True when the key backs a token in PRODUCT_META_TOKENS and
+     * that token is in the product's own title or description, or in its
+     * post type's pattern.
+     *
+     * @since 2.26.2
+     *
+     * @param int    $post_id Post ID.
+     * @param string $key     Meta key.
+     * @return bool
+     */
+    public static function reads_product_meta(int $post_id, string $key): bool {
+        if ($post_id <= 0 || !isset(self::PRODUCT_META_TOKENS[$key]) || 'product' !== get_post_type($post_id)) {
+            return false;
+        }
+
+        $templates = implode("\n", self::templates_of($post_id));
+        foreach (self::PRODUCT_META_TOKENS[$key] as $token) {
+            if (false !== strpos($templates, $token)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The title and description templates a post renders from: its own,
+     * and its post type's patterns.
+     *
+     * @param int $post_id Post ID.
+     * @return string[]
+     */
+    private static function templates_of(int $post_id): array {
+        return [
+            (string) get_post_meta($post_id, self::META_TITLE, true),
+            (string) get_post_meta($post_id, self::META_DESCRIPTION, true),
+            self::template_for($post_id, 'title', self::DEFAULT_TITLE),
+            self::template_for($post_id, 'description', self::DEFAULT_DESCRIPTION),
+        ];
     }
 
     /**
@@ -1028,6 +1082,13 @@ class Pattern_Resolver {
         if ('page' === get_option('show_on_front')
             && in_array($post_id, [(int) get_option('page_on_front'), (int) get_option('page_for_posts')], true)) {
             return '';
+        }
+
+        // The shop page is the product archive on the front end, where the
+        // template resolves with the archive's label ("Products"), not the
+        // page title (#1842). Same branch as get_social_template_title().
+        if (function_exists('wc_get_page_id') && $post_id > 0 && $post_id === (int) wc_get_page_id('shop')) {
+            return trim(self::resolve_post_type_archive_value($template, 'product'));
         }
 
         return trim(self::resolve_value($template, $post_id));

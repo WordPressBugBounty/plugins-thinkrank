@@ -411,6 +411,22 @@ final class Robots_Noindex_Conflicts {
                 'meta_query'       => [self::override_on_clause()],
             ]);
 
+            // WooCommerce's cart, checkout and account pages are served
+            // noindex, and ThinkRank's default robots.txt disallows them, so
+            // they are checked even when the sample below misses them (#1841).
+            $woocommerce_ids = Indexability::woocommerce_noindex_page_ids();
+            if (!empty($woocommerce_ids)) {
+                $post_ids = array_merge($post_ids, get_posts([
+                    'post_type'        => 'page',
+                    'post_status'      => 'publish',
+                    'post__in'         => $woocommerce_ids,
+                    'numberposts'      => count($woocommerce_ids),
+                    'fields'           => 'ids',
+                    'no_found_rows'    => true,
+                    'suppress_filters' => true,
+                ]));
+            }
+
             foreach ($post_types as $post_type) {
                 $post_ids = array_merge($post_ids, get_posts([
                     'post_type'        => $post_type,

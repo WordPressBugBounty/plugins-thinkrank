@@ -140,7 +140,7 @@ class Get_Page_Head_Snapshot extends Ability_Base {
 					'properties'  => [
 						'code'    => [
 							'type' => 'string',
-							'enum' => [ 'loopback_failed', 'loopback_blocked', 'loopback_foreign_url' ],
+							'enum' => [ 'loopback_failed', 'loopback_blocked', 'loopback_throttled', 'loopback_foreign_url' ],
 						],
 						'message' => [ 'type' => 'string' ],
 					],

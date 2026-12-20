@@ -195,6 +195,13 @@ class Snippets_Endpoint {
                     'required'          => true,
                     'sanitize_callback' => 'absint',
                 ],
+                // The keyword typed into the row and not saved yet (#1845).
+                'focus_keyword' => [
+                    'type'              => 'string',
+                    'default'           => '',
+                    'maxLength'         => self::FIELD_MAX_LENGTH,
+                    'sanitize_callback' => 'sanitize_text_field',
+                ],
             ],
         ]);
     }
@@ -670,11 +677,18 @@ class Snippets_Endpoint {
         }
 
         try {
-            $keywords = Focus_Keywords::get($post_id);
+            // Keep the user's keyword when there is one; the suggestion
+            // should serve it, not replace it. A keyword typed into the row
+            // but not saved yet is the user's too, and the table keeps it
+            // over the AI's, so the title and description are written for
+            // it (#1845).
+            $keyword = trim((string) $request->get_param('focus_keyword'));
+            if ('' === $keyword) {
+                $keywords = Focus_Keywords::get($post_id);
+                $keyword  = (string) ($keywords[0] ?? '');
+            }
             $metadata = (new Metadata_Generator())->suggest_for_post($post_id, [
-                // Keep the user's keyword when there is one; the suggestion
-                // should serve it, not replace it.
-                'target_keyword' => (string) ($keywords[0] ?? ''),
+                'target_keyword' => $keyword,
             ]);
         } catch (\Exception $e) {
             return new WP_REST_Response([

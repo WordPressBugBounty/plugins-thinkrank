@@ -1920,7 +1920,7 @@ class SEOScoreCalculator {
         $external_dofollow_links = $this->count_external_dofollow_links($content);
 
         // Analyze images
-        $images = $this->analyze_images($content);
+        $images = $this->with_paired_acf_alt($this->analyze_images($content), $content, $post_id);
 
         // Get URL
         $url = get_permalink($post_id);
@@ -2319,6 +2319,60 @@ class SEOScoreCalculator {
         } catch (\Throwable $e) {
             return false;
         }
+    }
+
+    /**
+     * Give images with no alt text the alt Image SEO prints from a paired ACF field.
+     *
+     * The saved post's fields are what the page renders, so the keyword
+     * checks read the same alt text a visitor gets (#1869). Nothing is read
+     * unless "Enable alt attributes" is on and a pair is saved.
+     *
+     * @since 2.28.0
+     * @param array  $images  analyze_images() result, in document order.
+     * @param string $content The content the images were read from.
+     * @param int    $post_id Post being analyzed.
+     * @return array
+     */
+    private function with_paired_acf_alt(array $images, string $content, int $post_id): array {
+        if ([] === $images || !class_exists('ThinkRank\\SEO\\Image_SEO_Manager')) {
+            return $images;
+        }
+
+        $manager  = new \ThinkRank\SEO\Image_SEO_Manager();
+        $settings = $manager->get_settings('site');
+        if (empty($settings['add_missing_alt']) || empty($settings[\ThinkRank\SEO\Acf_Image_Alt::SETTING])) {
+            return $images;
+        }
+
+        // The same tags, in the same order, as analyze_images() read.
+        if (!preg_match_all('/<img[^>]+>/i', $content, $tags)) {
+            return $images;
+        }
+
+        foreach ($images as $i => $image) {
+            if ('' !== trim((string) ($image['alt'] ?? '')) || '' === (string) ($image['src'] ?? '')) {
+                continue;
+            }
+
+            // Marked decorative: Image SEO leaves it without alt text too.
+            $tag = (string) ($tags[0][$i] ?? '');
+            if (preg_match('/\s(?:role\s*=\s*["\']?\s*(?:presentation|none)\b|aria-hidden\s*=\s*["\']?\s*true\b)/i', $tag)) {
+                continue;
+            }
+
+            $attachment_id = \ThinkRank\SEO\Attachment_Lookup::id_from_url(
+                (string) $image['src'],
+                \ThinkRank\SEO\Attachment_Lookup::hint_from_markup($tag)
+            );
+
+            $alt = $manager->paired_acf_alt($post_id, $attachment_id, $settings);
+            if ('' !== $alt) {
+                $images[$i]['alt'] = $alt;
+            }
+        }
+
+        return $images;
     }
 
     private function analyze_images(string $content): array {

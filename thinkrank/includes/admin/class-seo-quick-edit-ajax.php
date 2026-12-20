@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace ThinkRank\Admin;
 
 use ThinkRank\SEO\Experiments\Title_Experiments;
+use ThinkRank\SEO\Pattern_Resolver;
 
 // Prevent direct access
 if (!defined('ABSPATH')) {
@@ -173,12 +174,18 @@ class Seo_Quick_Edit_Ajax {
         // phpcs:disable WordPress.Security.NonceVerification.Missing -- nonce verified in authorize()
         $fields = [];
 
+        // Both fields may hold variable tags, so they are sanitized as
+        // templates, as save_seo_fields() does again: sanitize_text_field()
+        // reads %date% and %category% as percent-encoding and stores "te%"
+        // and "tegory%" (#1850, #521).
         if (isset($_POST['seo_title'])) {
-            $fields['thinkrank_seo_title'] = sanitize_text_field(wp_unslash($_POST['seo_title']));
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_template() is the template-safe sanitizer.
+            $fields['thinkrank_seo_title'] = Pattern_Resolver::sanitize_template((string) wp_unslash($_POST['seo_title']));
         }
 
         if (isset($_POST['meta_description'])) {
-            $fields['thinkrank_meta_description'] = sanitize_textarea_field(wp_unslash($_POST['meta_description']));
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_template_textarea() is the template-safe sanitizer.
+            $fields['thinkrank_meta_description'] = Pattern_Resolver::sanitize_template_textarea((string) wp_unslash($_POST['meta_description']));
         }
 
         if (isset($_POST['focus_keywords'])) {
@@ -196,8 +203,7 @@ class Seo_Quick_Edit_Ajax {
 
         // The shared writer drops a locked title or description, which this
         // handler used to report as "SEO fields updated." (#1636). Compared
-        // as submitted: sanitize_text_field() reads a %date% tag as
-        // percent-encoding, so a resent stored value would look edited.
+        // as submitted, so a resent stored value never looks edited.
         // phpcs:disable WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce verified in authorize(); compared, never stored.
         $submitted = [];
         if (isset($_POST['seo_title'])) {

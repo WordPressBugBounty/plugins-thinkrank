@@ -1602,8 +1602,10 @@ class Manager {
         return [
             'openai' => [
                 'name' => 'OpenAI',
-                'description' => 'GPT‑5 series and GPT‑4o',
-                'models' => ['gpt-5-nano', 'gpt-5-mini', 'gpt-5', 'gpt-4o'],
+                'description' => 'GPT‑6 series',
+                // gpt-5, -mini and -nano were shut down on 11 Dec 2026 and
+                // gpt-4o shuts down on 14 Jan 2027 (#1893).
+                'models' => ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol'],
                 'requires_key' => true,
             ],
             'claude' => [
@@ -1745,6 +1747,11 @@ class Manager {
         $metadata = [];
         if ($actual_model) {
             $metadata['actual_model'] = $actual_model;
+        }
+        // Lets Usages price output at the output rate instead of guessing a split.
+        $output_tokens = Usage_Meter::take($tokens_used);
+        if (null !== $output_tokens) {
+            $metadata['output_tokens'] = $output_tokens;
         }
         if ($raw_response) {
             $metadata['raw_response'] = $raw_response;

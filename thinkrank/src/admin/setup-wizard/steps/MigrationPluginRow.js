@@ -66,6 +66,58 @@ function buildDetail(detection) {
 }
 
 /**
+ * Migration notices that tell the admin something without saying the source
+ * plugin still provides anything the import left out (#1836).
+ *
+ * - `instant_indexing_off`: ThinkRank's own Instant Indexing switch is off;
+ *   turning it on is the whole fix.
+ * - `google_indexing_api`: those submissions come from Rank Math's separate
+ *   Instant Indexing plugin, which the wizard never deactivates, and have no
+ *   ThinkRank home to migrate into.
+ *
+ * Every other notice key says something was not carried over, and keeps the
+ * source plugin active. That includes a key added later and not listed here:
+ * keeping the plugin is the safe default.
+ *
+ * @type {string[]}
+ */
+export const INFORMATIONAL_NOTICES = [
+	'instant_indexing_off',
+	'google_indexing_api',
+];
+
+/**
+ * The migration's notices as {key, message} pairs, de-duplicated by key and
+ * without the ones that carry no message.
+ *
+ * @param {Array} notices Notices from the migration progress or the saved record.
+ * @return {Array<{key: string, message: string}>} Usable notices.
+ */
+function cleanNotices(notices) {
+	const seen = new Set();
+
+	return (Array.isArray(notices) ? notices : []).reduce((list, notice) => {
+		const key = String(notice?.key || '');
+		const message = String(notice?.message || '');
+		if (message !== '' && !seen.has(key)) {
+			seen.add(key);
+			list.push({ key, message });
+		}
+		return list;
+	}, []);
+}
+
+/**
+ * Whether a notice says something was not carried over (see
+ * {@link INFORMATIONAL_NOTICES}).
+ *
+ * @param {Object} notice A {key, message} notice.
+ * @return {boolean} True when it keeps the source plugin active.
+ */
+const leftBehindNotice = (notice) =>
+	!INFORMATIONAL_NOTICES.includes(notice.key);
+
+/**
  * Count what a finished migration did not write, by kind.
  *
  * Each of these is still provided by the source plugin only: a redirect or
@@ -75,12 +127,19 @@ function buildDetail(detection) {
  * that is not published until it is deployed. Deactivating the source plugin
  * would switch them off.
  *
+ * Records whose own ThinkRank value was kept over a different source value
+ * (`kept`) and the migration's notices (`notices`: the source's robots.txt
+ * rules, its non-URL redirect rules, rows it could not read ...) are carried
+ * too (#1836). Informational notices ride along so they are shown again
+ * after a refresh, but only the others count as left behind; see
+ * {@link leftBehindLines}.
+ *
  * The same shape is persisted with the wizard's migration record, so the
  * warning survives a refresh.
  *
  * @param {Object} progress Final migration progress from useImportWorkflow.
- * @return {Object} Non-zero counters keyed like the REST `left_behind` arg;
- *                  {} when everything was written.
+ * @return {Object} Non-zero counters (and any notices) keyed like the REST
+ *                  `left_behind` arg; {} when everything was written.
  */
 export function leftBehindSummary(progress) {
 	const counts = {
@@ -90,11 +149,19 @@ export function leftBehindSummary(progress) {
 		unrestored_types: progress?.unrestoredTypes?.length || 0,
 		schema_not_imported: schemaNotImportedCount(progress?.schema),
 		schema_staged: Number(progress?.schema?.staged) || 0,
+		kept: Number(progress?.kept) || 0,
 	};
 
-	return Object.fromEntries(
+	const summary = Object.fromEntries(
 		Object.entries(counts).filter(([, count]) => count > 0)
 	);
+
+	const notices = cleanNotices(progress?.settingsNotices);
+	if (notices.length > 0) {
+		summary.notices = notices;
+	}
+
+	return summary;
 }
 
 /**
@@ -102,9 +169,10 @@ export function leftBehindSummary(progress) {
  *
  * @param {Object} summary Counters from {@link leftBehindSummary}, live or
  *                         persisted.
+ * @param {string} name    Source plugin name, for the kept-values line.
  * @return {string[]} Lines; [] when everything was written.
  */
-export function leftBehindLines(summary) {
+export function leftBehindLines(summary, name = '') {
 	const lines = [];
 	const proRequired = Number(summary?.pro_required) || 0;
 	const rejected = Number(summary?.rejected) || 0;
@@ -112,6 +180,7 @@ export function leftBehindLines(summary) {
 	const unrestored = Number(summary?.unrestored_types) || 0;
 	const schemaLeft = Number(summary?.schema_not_imported) || 0;
 	const schemaStaged = Number(summary?.schema_staged) || 0;
+	const kept = Number(summary?.kept) || 0;
 
 	if (proRequired > 0) {
 		lines.push(
@@ -186,8 +255,40 @@ export function leftBehindLines(summary) {
 	if (schemaStaged > 0) {
 		lines.push(schemaStagedNote({ staged: schemaStaged }));
 	}
+	if (kept > 0) {
+		lines.push(
+			sprintf(
+				/* translators: 1: number of items, 2: source SEO plugin name. */
+				_n(
+					'%1$s item already had its own ThinkRank values, so they were kept and the different values from %2$s were not imported.',
+					'%1$s items already had their own ThinkRank values, so they were kept and the different values from %2$s were not imported.',
+					kept,
+					'thinkrank'
+				),
+				kept.toLocaleString(),
+				name || __('the plugin you migrated from', 'thinkrank')
+			)
+		);
+	}
+	cleanNotices(summary?.notices)
+		.filter(leftBehindNotice)
+		.forEach((notice) => lines.push(notice.message));
 
 	return lines;
+}
+
+/**
+ * The migration's informational notices: shown, but they do not keep the
+ * source plugin active (see {@link INFORMATIONAL_NOTICES}).
+ *
+ * @param {Object} summary Summary from {@link leftBehindSummary}, live or
+ *                         persisted.
+ * @return {string[]} Messages; [] when there are none.
+ */
+export function migrationNotes(summary) {
+	return cleanNotices(summary?.notices)
+		.filter((notice) => !leftBehindNotice(notice))
+		.map((notice) => notice.message);
 }
 
 export default function MigrationPluginRow({
@@ -226,7 +327,12 @@ export default function MigrationPluginRow({
 	// starts with its lines and as 'kept', so a refresh never turns it into a
 	// clean "Imported".
 	const [leftBehind, setLeftBehind] = useState(() =>
-		alreadyMigrated ? leftBehindLines(savedLeftBehind) : []
+		alreadyMigrated ? leftBehindLines(savedLeftBehind, name) : []
+	);
+	// Informational notices from the migration, shown whatever happens to the
+	// source plugin (#1836).
+	const [notes, setNotes] = useState(() =>
+		alreadyMigrated ? migrationNotes(savedLeftBehind) : []
 	);
 	const [deactivation, setDeactivation] = useState(() =>
 		leftBehind.length > 0 ? 'kept' : null
@@ -284,9 +390,10 @@ export default function MigrationPluginRow({
 	// never mounts this row and is unaffected.
 	//
 	// When the run left items behind (they need Pro, Pro refused them, a post
-	// failed to convert, a type could not be restored), the source plugin is
-	// the only thing still providing them, so it stays active and the row says
-	// why. The user can still deactivate it from the warning.
+	// failed to convert, a type could not be restored, a source value lost to
+	// a kept ThinkRank value, or a notice that something was not carried over,
+	// such as the source's robots.txt rules), the source plugin is the only
+	// thing still providing them, so it stays active and the row says why. The user can still deactivate it from the warning.
 	//
 	// A source that was already inactive is never sent to be deactivated: the
 	// request would be a no-op, and the row would then claim it deactivated a
@@ -305,8 +412,9 @@ export default function MigrationPluginRow({
 		);
 		onImportComplete?.();
 
-		const lines = leftBehindLines(summary);
+		const lines = leftBehindLines(summary, name);
 		setLeftBehind(lines);
+		setNotes(migrationNotes(summary));
 		if (lines.length > 0) {
 			setDeactivation('kept');
 			return;
@@ -318,6 +426,7 @@ export default function MigrationPluginRow({
 	}, [
 		state,
 		slug,
+		name,
 		progress,
 		onImportComplete,
 		deactivateSource,
@@ -629,6 +738,14 @@ export default function MigrationPluginRow({
 						</>
 					)}
 				</div>
+			)}
+
+			{done && notes.length > 0 && (
+				<ul className="tr-wizard__import-notes" role="status">
+					{notes.map((note) => (
+						<li key={note}>{note}</li>
+					))}
+				</ul>
 			)}
 
 			{failed && (

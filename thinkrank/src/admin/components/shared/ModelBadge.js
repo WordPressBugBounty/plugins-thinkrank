@@ -49,6 +49,9 @@ const PROVIDER_LABEL = {
  */
 const MODEL_NAMES = {
 	openai: {
+		'gpt-6.2-sol': 'GPT‑6.2 Sol',
+		'gpt-6.1-terra': 'GPT‑6.1 Terra',
+		'gpt-6-luna': 'GPT‑6 Luna',
 		'gpt-5': 'GPT‑5',
 		'gpt-5-mini': 'GPT‑5‑mini',
 		'gpt-5-nano': 'GPT‑5‑nano',

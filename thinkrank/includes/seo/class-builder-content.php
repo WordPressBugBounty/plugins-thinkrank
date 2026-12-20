@@ -179,6 +179,14 @@ class Builder_Content {
     private const BRICKS_HEADING_ELEMENT = 'heading';
 
     /**
+     * Bricks' Image element name.
+     *
+     * @since 2.28.0
+     * @var string
+     */
+    private const BRICKS_IMAGE_ELEMENT = 'image';
+
+    /**
      * Tag a Bricks Heading renders when neither it nor a theme style sets one.
      *
      * @since 2.14.1
@@ -927,7 +935,23 @@ class Builder_Content {
             return $content;
         }
 
+        $fields = self::acf_fields_bricks_prints($fields, $post_id);
+
         $parts = self::acf_text_parts($fields, 0);
+
+        // A field the page already shows is already in $content: a Bricks
+        // Heading bound to it resolves to its value, a rendered template
+        // prints it, an Image element uses it as alt text. Appending it again
+        // counted it twice, and a heading-named field came back as an extra
+        // H2 (#1870, #1868, #1871).
+        $parts = array_values(
+            array_filter(
+                $parts,
+                static function ($part) use ($content): bool {
+                    return !is_string($part) || !self::acf_part_already_in($part, $content);
+                }
+            )
+        );
 
         /**
          * The HTML fragments extracted from this post's ACF fields.
@@ -950,6 +974,84 @@ class Builder_Content {
         $appended = implode("\n", $parts);
 
         return '' === trim($content) ? $appended : $content . "\n" . $appended;
+    }
+
+    /**
+     * Bricks elements whose output cannot be read from their settings.
+     *
+     * A Code element runs PHP, a Shortcode element runs any shortcode and a
+     * Template element prints another template, so any of them can print an
+     * ACF field without naming it anywhere in this tree.
+     *
+     * @since 2.28.0
+     */
+    private const BRICKS_OPAQUE_ELEMENTS = ['code', 'shortcode', 'template'];
+
+    /**
+     * The ACF fields a Bricks page prints, when its bindings say which.
+     *
+     * Every text field used to be read, so a field kept for editors and never
+     * bound in the template still added words and could satisfy a keyword
+     * check for copy no visitor sees (#1871). A Bricks page names each field
+     * it prints in a dynamic-data tag (`{acf_intro}`, `{acf_faq_question}`
+     * inside a repeater loop) or a query loop, so its tree says which fields
+     * belong in the analysis.
+     *
+     * Only narrowed when the answer is knowable. A post Bricks does not
+     * render, a tree with an element whose output cannot be read from its
+     * settings, or an `{echo:...}` tag keeps every field, which is today's
+     * behaviour. A field is kept when its name or key appears anywhere in the
+     * tree, so a name that also happens to be a setting value errs toward
+     * reading the field, never toward dropping copy that is printed.
+     *
+     * @since 2.28.0
+     *
+     * @param array<string,mixed> $fields  ACF field objects.
+     * @param int                 $post_id Post being analyzed.
+     * @return array<string,mixed> The fields to read.
+     */
+    private static function acf_fields_bricks_prints(array $fields, int $post_id): array {
+        $tree = self::bricks_tree($post_id);
+
+        if (empty($tree)) {
+            return $fields;
+        }
+
+        foreach ($tree as $element) {
+            if (is_array($element) && in_array($element['name'] ?? null, self::BRICKS_OPAQUE_ELEMENTS, true)) {
+                return $fields;
+            }
+        }
+
+        $encoded = wp_json_encode($tree);
+
+        if (!is_string($encoded) || false !== stripos($encoded, '{echo:')) {
+            return $fields;
+        }
+
+        $printed = [];
+
+        foreach ($fields as $key => $field) {
+            if (!is_array($field)) {
+                continue;
+            }
+
+            foreach (['name', 'key'] as $id) {
+                $value = isset($field[$id]) ? (string) $field[$id] : '';
+
+                // A name or key, optionally behind Bricks' `acf_` tag prefix,
+                // not run into a longer word. `_` may follow, which is how a
+                // group or repeater's sub field tags extend the parent name.
+                if ('' !== $value
+                    && 1 === preg_match('/(?<![a-z0-9_])(?:acf_)?' . preg_quote($value, '/') . '(?![a-z0-9])/i', $encoded)
+                ) {
+                    $printed[$key] = $field;
+                    break;
+                }
+            }
+        }
+
+        return $printed;
     }
 
     /**
@@ -1180,6 +1282,67 @@ class Builder_Content {
         }
 
         return false;
+    }
+
+    /**
+     * Whether an ACF fragment is already part of the content being analyzed.
+     *
+     * True when the fragment's text is a whole text segment of the content
+     * (a heading, a paragraph, a line of reconstructed builder text) or an
+     * image's alt text. A value of four words or more also counts when it
+     * sits inside a longer passage, which is how a rendered textarea or
+     * WYSIWYG field arrives. A shorter value does not: "Paris" or "Yes"
+     * inside a sentence says nothing about whether the field is printed, and
+     * dropping it there would lose a real second occurrence.
+     *
+     * @since 2.28.0
+     *
+     * @param string $part    HTML fragment from acf_text_parts().
+     * @param string $content Content resolved so far.
+     * @return bool
+     */
+    private static function acf_part_already_in(string $part, string $content): bool {
+        $needle = self::comparable_text($part);
+
+        if ('' === $needle || '' === trim($content)) {
+            return false;
+        }
+
+        $segments = (array) preg_split('/<[^>]*>|\R/u', $content);
+
+        if (preg_match_all('/\balt\s*=\s*(["\'])(.*?)\1/is', $content, $alts)) {
+            $segments = array_merge($segments, $alts[2]);
+        }
+
+        foreach ($segments as $segment) {
+            if (is_string($segment) && self::comparable_text($segment) === $needle) {
+                return true;
+            }
+        }
+
+        $words = preg_split('/\s+/u', $needle, -1, PREG_SPLIT_NO_EMPTY);
+
+        return is_array($words)
+            && count($words) >= 4
+            && false !== strpos(self::comparable_text($content), $needle);
+    }
+
+    /**
+     * Text reduced to what two copies of the same words have in common.
+     *
+     * Tags and entities out, case folded, whitespace collapsed.
+     *
+     * @since 2.28.0
+     *
+     * @param string $html Markup or text.
+     * @return string
+     */
+    private static function comparable_text(string $html): string {
+        $text = html_entity_decode(wp_strip_all_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text);
+        $text = preg_replace('/\s+/u', ' ', $text);
+
+        return trim((string) $text);
     }
 
     /**
@@ -1603,9 +1766,168 @@ class Builder_Content {
             return '';
         }
 
-        return self::strip_bricks_dynamic_tags(
-            self::text_from_tree(self::with_bricks_heading_tags(self::without_bricks_element_labels($tree)))
+        $tree = self::with_bricks_heading_tags(self::without_bricks_element_labels($tree));
+        $tree = self::with_bricks_dynamic_headings($tree, $post_id);
+        $tree = self::with_bricks_dynamic_images($tree, $post_id);
+
+        return self::without_empty_headings(
+            self::strip_bricks_dynamic_tags(self::text_from_tree($tree))
         );
+    }
+
+    /**
+     * Resolve each Bricks Image element's dynamic source and alt text.
+     *
+     * An Image bound to an ACF Image field stores `useDynamicData` and no URL,
+     * so the walker had nothing to rebuild an `<img>` from and the image was
+     * dropped. A custom alt bound to a field stores only the tag, which was
+     * skipped for the attachment's Media Library alt, so the keyword in the
+     * alt the page publishes was never seen (#1868).
+     *
+     * Resolved the way Bricks' Image element does it: the source through
+     * `Providers::render_tag()` in the image context, the first value being
+     * an attachment ID or a URL, and the alt through the text resolver. A
+     * source Bricks cannot resolve leaves the element as it was. An alt that
+     * resolves to nothing is dropped so the attachment's own alt still
+     * applies, as it did before.
+     *
+     * @since 2.28.0
+     *
+     * @param array $tree    Bricks content area.
+     * @param int   $post_id Post being analyzed.
+     * @return array Tree with each Image's bindings resolved where Bricks can.
+     */
+    private static function with_bricks_dynamic_images(array $tree, int $post_id): array {
+        foreach ($tree as $index => $element) {
+            if (!is_array($element)
+                || self::BRICKS_IMAGE_ELEMENT !== ($element['name'] ?? null)
+                || !isset($element['settings'])
+                || !is_array($element['settings'])
+            ) {
+                continue;
+            }
+
+            $settings = $element['settings'];
+            $image    = $settings['image'] ?? null;
+
+            if (is_array($image) && isset($image['useDynamicData']) && is_string($image['useDynamicData'])) {
+                $size     = isset($image['size']) && is_string($image['size']) && '' !== $image['size'] ? $image['size'] : 'large';
+                $resolved = self::bricks_dynamic_image($image['useDynamicData'], $post_id, $size);
+
+                if (!empty($resolved)) {
+                    unset($image['useDynamicData']);
+                    $settings['image'] = array_merge($image, $resolved);
+                }
+            }
+
+            if (isset($settings['altText']) && is_string($settings['altText'])) {
+                $alt = trim(wp_strip_all_tags(self::bricks_dynamic_text($settings['altText'], $post_id)));
+
+                if ('' === $alt) {
+                    unset($settings['altText']);
+                } else {
+                    $settings['altText'] = $alt;
+                }
+            }
+
+            $tree[$index]['settings'] = $settings;
+        }
+
+        return $tree;
+    }
+
+    /**
+     * The image a Bricks dynamic-data tag points at, for the analyzed post.
+     *
+     * @since 2.28.0
+     *
+     * @param string $tag     Stored tag, e.g. `{acf_hero_image}`.
+     * @param int    $post_id Post being analyzed.
+     * @param string $size    Image size the element asks for.
+     * @return array{id?:int,url?:string} Attachment ID and URL, or [] when unresolved.
+     */
+    private static function bricks_dynamic_image(string $tag, int $post_id, string $size): array {
+        $providers = '\\Bricks\\Integrations\\Dynamic_Data\\Providers';
+
+        if ($post_id <= 0 || !class_exists($providers) || !method_exists($providers, 'render_tag')) {
+            return [];
+        }
+
+        try {
+            $values = $providers::render_tag($tag, $post_id, 'image', ['size' => $size]);
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $first = is_array($values) ? ($values[0] ?? null) : $values;
+
+        if (is_numeric($first) && (int) $first > 0) {
+            $url = wp_get_attachment_image_url((int) $first, $size);
+
+            return is_string($url) && '' !== $url ? ['id' => (int) $first, 'url' => $url] : [];
+        }
+
+        if (is_string($first) && self::looks_like_url($first)) {
+            return ['url' => trim($first)];
+        }
+
+        return [];
+    }
+
+    /**
+     * Resolve the dynamic text of each Bricks Heading for the analyzed post.
+     *
+     * A Heading bound to `{post_title}` or an ACF field stores only the tag.
+     * Stripping the tag left `<h1></h1>`, so the post reported an empty
+     * heading where the page shows a real one, and a page of nothing but
+     * bound headings had no headings at all (#1870).
+     *
+     * @since 2.28.0
+     *
+     * @param array $tree    Bricks content area.
+     * @param int   $post_id Post being analyzed.
+     * @return array Tree with each Heading's text resolved where Bricks can.
+     */
+    private static function with_bricks_dynamic_headings(array $tree, int $post_id): array {
+        foreach ($tree as $index => $element) {
+            if (!is_array($element)
+                || self::BRICKS_HEADING_ELEMENT !== ($element['name'] ?? null)
+                || !isset($element['settings']['text'])
+                || !is_string($element['settings']['text'])
+            ) {
+                continue;
+            }
+
+            $tree[$index]['settings']['text'] = self::bricks_dynamic_text($element['settings']['text'], $post_id);
+        }
+
+        return $tree;
+    }
+
+    /**
+     * Drop headings left with no text once unresolved tags are stripped.
+     *
+     * A Heading whose tag Bricks could not resolve renders nothing a visitor
+     * reads, and an empty `<h2></h2>` still counted toward the Structure
+     * check's subheadings (#1870). A heading that holds an image keeps it.
+     *
+     * @since 2.28.0
+     *
+     * @param string $html Extracted Bricks markup.
+     * @return string Markup without empty headings.
+     */
+    private static function without_empty_headings(string $html): string {
+        $cleaned = preg_replace_callback(
+            '~<h([1-6])\b[^>]*>(.*?)</h\1>\R?~is',
+            static function (array $heading): string {
+                return '' === trim(wp_strip_all_tags($heading[2])) && false === stripos($heading[2], '<img')
+                    ? ''
+                    : $heading[0];
+            },
+            $html
+        );
+
+        return null === $cleaned ? $html : $cleaned;
     }
 
     /**
@@ -1980,6 +2302,45 @@ class Builder_Content {
         $tidied = preg_replace('/[ \t]{2,}/', ' ', $stripped);
 
         return null === $tidied ? $stripped : $tidied;
+    }
+
+    /**
+     * Resolve Bricks dynamic-data tags in one value, for the analyzed post.
+     *
+     * Bricks resolves `{post_title}`, `{acf_my_field}` and the like when it
+     * renders, against the post being viewed, which for a content template is
+     * the post using it rather than the template. Asking Bricks to do the same
+     * here is what gives a bound element its published text. Anything Bricks
+     * cannot resolve comes back as it went in, and
+     * strip_bricks_dynamic_tags() still removes it afterwards, so a request
+     * without Bricks loaded keeps today's result.
+     *
+     * `{post_content}` is left alone: it renders the whole body through
+     * `the_content`, which can come back through this resolver, and a page
+     * that prints its body that way is scored from `post_content` already.
+     *
+     * @since 2.28.0
+     *
+     * @param string $value   Stored setting value.
+     * @param int    $post_id Post being analyzed.
+     * @return string Resolved value, or $value unchanged.
+     */
+    private static function bricks_dynamic_text(string $value, int $post_id): string {
+        if ($post_id <= 0
+            || false === strpos($value, '{')
+            || false !== stripos($value, '{post_content')
+            || !function_exists('bricks_render_dynamic_data')
+        ) {
+            return $value;
+        }
+
+        try {
+            $resolved = bricks_render_dynamic_data($value, $post_id);
+        } catch (\Throwable $e) {
+            return $value;
+        }
+
+        return is_string($resolved) ? $resolved : $value;
     }
 
     /**

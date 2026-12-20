@@ -208,6 +208,40 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
     private const DYNAMIC_CACHE_TTL = 12 * HOUR_IN_SECONDS;
 
     /**
+     * How long a document is cached when its build ran out of time to check
+     * what a visitor is served.
+     *
+     * Past Content_Access's render budget every unchecked content image reads
+     * as not served and is left out, so such a document is incomplete. Kept
+     * this briefly, the next build finishes the checks: each answer measured
+     * is stored on the post, so the posts already checked cost nothing then.
+     * The same span Pro's video sitemap keeps an incomplete build for (#1848).
+     *
+     * @since 2.26.2
+     * @var int
+     */
+    private const PARTIAL_CACHE_TTL = 5 * MINUTE_IN_SECONDS;
+
+    /**
+     * Counts the follow-up rebuilds queued for static files written by a
+     * build that ran out of time, so a site whose builds never finish does
+     * not rebuild forever.
+     *
+     * @since 2.26.2
+     * @var string
+     */
+    private const PARTIAL_REBUILDS_TRANSIENT = 'thinkrank_sitemap_partial_rebuilds';
+
+    /**
+     * How many follow-up rebuilds an incomplete static build may queue in a
+     * row before it is left to the next content change.
+     *
+     * @since 2.26.2
+     * @var int
+     */
+    private const MAX_PARTIAL_REBUILDS = 10;
+
+    /**
      * How long the render lock is held before it is assumed abandoned.
      *
      * Long enough for a large site's full build, short enough that a request
@@ -1122,7 +1156,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
      * @param float                   $priority   Priority.
      * @param string                  $changefreq Change frequency.
      * @param array                   $images     Image data.
-     * @param \WP_Post|\WP_Term|null $described  What the URL stands for; null for the homepage.
+     * @param \WP_Post|\WP_Term|\WP_Post_Type|null $described What the URL stands for; null for the homepage.
      * @return string One or more <url> entries.
      */
     private function language_entries(string $url, string $lastmod, float $priority, string $changefreq, array $images, $described): string {
@@ -1144,7 +1178,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
          *
          * @param array                   $alternates Language versions. Empty by default.
          * @param string                  $url        The entry's URL.
-         * @param \WP_Post|\WP_Term|null $described  Post or term the entry describes; null for the homepage.
+         * @param \WP_Post|\WP_Term|\WP_Post_Type|null $described Post, term or post type (its archive) the entry describes; null for the homepage.
          */
         $alternates = self::normalize_alternates(apply_filters('thinkrank_sitemap_entry_alternates', [], $url, $described));
 
@@ -1481,6 +1515,9 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
 
             $cursor = null;
 
+            // A custom post type's archive page (#1899).
+            $archive = $this->post_type_archive_entry($type);
+
             while (true) {
                 $this->assert_memory_headroom();
                 $chunk_start = memory_get_usage(true);
@@ -1561,6 +1598,16 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
                             $attachment_ids[] = $gallery_id;
                         }
 
+                        // The type's archive leads its entries, so it is
+                        // listed once, on the first page of the type's
+                        // sitemap, and only while the type lists anything.
+                        if (null !== $archive) {
+                            if ('' !== $archive) {
+                                yield $archive;
+                            }
+                            $archive = null;
+                        }
+
                         yield $this->language_entries($url, $lastmod, $priority, $changefreq, $images, $post);
                     }
                 }
@@ -1585,6 +1632,88 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
                 }
             }
         }
+    }
+
+    /**
+     * The <url> entry for a post type's archive page, or '' when it is not listed (#1899).
+     *
+     * The archive is listed in its post type's sitemap, in either mode, while
+     * the type is: it follows the type's inclusion switch. It is left out when
+     * its page says noindex or a redirect rule moves it. Its canonical is
+     * always its own link (SEO_Manager::get_non_singular_canonical_url()), so
+     * there is nothing to canonicalise it away. lastmod is the newest change to
+     * an item of the type, which is what changes what the archive lists.
+     *
+     * @since 2.28.0
+     *
+     * @param string $post_type Post type name.
+     * @return string
+     */
+    private function post_type_archive_entry(string $post_type): string {
+        $url = $this->post_type_archive_url($post_type);
+        if ($url === '') {
+            return '';
+        }
+
+        $object = get_post_type_object($post_type);
+        if (!$object instanceof \WP_Post_Type
+            || Indexability::is_post_type_archive_noindexed($post_type)
+            || Indexability::is_post_type_archive_redirected($object, $url)) {
+            return '';
+        }
+
+        $modified = get_lastpostmodified('gmt', $post_type);
+        $lastmod  = is_string($modified) && $modified !== '' ? gmdate('c', (int) strtotime($modified)) : '';
+
+        return $this->language_entries($url, $lastmod, 0.6, 'daily', [], $object);
+    }
+
+    /**
+     * The archive link of a custom post type the sitemap could list, or ''.
+     *
+     * Only a custom post type the sitemap emits and that registers an archive
+     * has one. An archive served at the address of a published page is that
+     * page, already listed with the pages: WooCommerce's product archive is
+     * the Shop page. One at the site root is the homepage entry.
+     *
+     * @since 2.28.0
+     *
+     * @param string $post_type Post type name.
+     * @return string
+     */
+    private function post_type_archive_url(string $post_type): string {
+        $object = get_post_type_object($post_type);
+        if (!$object instanceof \WP_Post_Type || !empty($object->_builtin) || empty($object->has_archive)
+            || !Content_Type_Settings::sitemap_accepts_post_type($post_type)) {
+            return '';
+        }
+
+        $url = get_post_type_archive_link($post_type);
+        if (!is_string($url) || $url === '') {
+            return '';
+        }
+
+        // A plain-permalink archive (`/?post_type=recipe`) is addressed by its
+        // query, so its path says nothing about pages or the root.
+        if ((string) wp_parse_url($url, PHP_URL_QUERY) !== '') {
+            return $url;
+        }
+
+        $home_path = trailingslashit((string) wp_parse_url(home_url('/'), PHP_URL_PATH));
+        $path      = trailingslashit((string) wp_parse_url($url, PHP_URL_PATH));
+        if (0 === strpos($path, $home_path)) {
+            $relative = trim(substr($path, strlen($home_path)), '/');
+            if ($relative === '') {
+                return '';
+            }
+
+            $page = get_page_by_path($relative);
+            if ($page instanceof \WP_Post && 'publish' === $page->post_status) {
+                return '';
+            }
+        }
+
+        return $url;
     }
 
     /**
@@ -3861,6 +3990,10 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
         if ($written && !$this->is_collecting()) {
             $settings['last_generated'] = gmdate('c');
             $this->save_settings('site', null, $settings);
+
+            // A build that ran out of time to check what a visitor is served
+            // wrote files missing images it never checked (#1848).
+            $this->follow_up_partial_build();
         }
 
         return $written;
@@ -4110,7 +4243,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
         $previous = $this->document_sink;
         $this->document_sink = function (string $name, string $xml) use (&$kept, &$produced, $wanted): void {
             $produced[$name] = true;
-            set_transient($this->dynamic_cache_key($name), $xml, self::DYNAMIC_CACHE_TTL);
+            set_transient($this->dynamic_cache_key($name), $xml, $this->document_cache_ttl());
 
             if ($name === $wanted) {
                 $kept = $xml;
@@ -4142,6 +4275,61 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
         }
 
         return $kept;
+    }
+
+    /**
+     * How long to cache a document this build has just produced.
+     *
+     * Asked as each document is stored, not once at the end: the budget only
+     * ever runs out, so a document stored while it still held had every
+     * answer measured and keeps the full span. Only those stored after it ran
+     * out can be missing an image, and only they are kept briefly (#1848).
+     *
+     * @since 2.26.2
+     *
+     * @return int Seconds.
+     */
+    private function document_cache_ttl(): int {
+        return $this->ran_out_of_budget() ? self::PARTIAL_CACHE_TTL : self::DYNAMIC_CACHE_TTL;
+    }
+
+    /**
+     * Whether this request ran out of time to check what a visitor is served.
+     *
+     * @since 2.26.2
+     *
+     * @return bool
+     */
+    private function ran_out_of_budget(): bool {
+        return class_exists(Content_Access::class) && Content_Access::is_over_budget();
+    }
+
+    /**
+     * Queue another rebuild when static files were written incomplete.
+     *
+     * The files stay in the web root until the next rebuild, which on a quiet
+     * site can be days away, so the incomplete set is not left to wait for an
+     * edit. The rebuild runs from cron, with the longer budget, and the answers
+     * this build measured are stored, so each pass gets further than the last.
+     * Bounded, so a site whose builds never finish in time does not rebuild
+     * forever; a build that finishes in time resets the count (#1848).
+     *
+     * @since 2.26.2
+     *
+     * @return void
+     */
+    private function follow_up_partial_build(): void {
+        if (!$this->ran_out_of_budget()) {
+            if (false !== get_transient(self::PARTIAL_REBUILDS_TRANSIENT)) {
+                delete_transient(self::PARTIAL_REBUILDS_TRANSIENT);
+            }
+
+            return;
+        }
+
+        if (Shared_State::take(self::PARTIAL_REBUILDS_TRANSIENT, self::MAX_PARTIAL_REBUILDS, DAY_IN_SECONDS)) {
+            $this->debounce_event('thinkrank_regenerate_sitemap');
+        }
     }
 
     /**
@@ -4599,6 +4787,11 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
 
             if ($published > 0) {
                 $populated[] = $post_type;
+
+                // Its archive page, listed ahead of its items (#1899).
+                if ($this->post_type_archive_url($post_type) !== '') {
+                    $total++;
+                }
             }
         }
 

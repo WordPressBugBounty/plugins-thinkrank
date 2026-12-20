@@ -2624,7 +2624,7 @@ class SEO_Analyzer {
                 return __('Your robots.txt content blocks them outside the AI crawler rules, for example with a "User-agent: *" group that disallows "/". Remove that rule under Essential SEO → Crawling and AI Indexing → Robots.txt.', 'thinkrank');
 
             default:
-                return __('Under Essential SEO → Crawling & AI Indexing → Robots.txt, set the answer-engine crawlers to Allow. Blocking the training-only crawlers (GPTBot, ClaudeBot, CCBot, Google-Extended) is a separate choice and does not cost you citations.', 'thinkrank');
+                return __('Under Essential SEO → Crawling & AI Indexing → Robots.txt, set the answer-engine crawlers to Allow. Blocking the training crawlers (GPTBot, ClaudeBot, CCBot) or Google-Extended is a separate choice and does not cost you citations in ChatGPT, Claude, Perplexity or Le Chat.', 'thinkrank');
         }
     }
 

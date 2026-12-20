@@ -399,6 +399,14 @@ class Snippet_Index {
         // would keep describing the old value (#1828).
         if (is_string($meta_key) && Pattern_Resolver::reads_custom_field((int) $object_id, $meta_key)) {
             self::mark_post_stale($object_id);
+            return;
+        }
+
+        // %price%, %sale_price% and %sku% read WooCommerce's protected meta,
+        // which a price edit, a stock sync or a scheduled sale writes through
+        // WC_Product::save() without saving the post (#1849).
+        if (is_string($meta_key) && Pattern_Resolver::reads_product_meta((int) $object_id, $meta_key)) {
+            self::mark_post_stale($object_id);
         }
     }
 

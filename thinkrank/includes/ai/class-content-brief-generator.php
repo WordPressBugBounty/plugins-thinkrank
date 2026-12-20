@@ -2037,6 +2037,11 @@ class Content_Brief_Generator {
         if ($actual_model) {
             $metadata['actual_model'] = $actual_model;
         }
+        // Lets Usages price output at the output rate instead of guessing a split.
+        $output_tokens = Usage_Meter::take($tokens_used);
+        if (null !== $output_tokens) {
+            $metadata['output_tokens'] = $output_tokens;
+        }
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- AI usage logging requires direct database access
         $wpdb->insert(

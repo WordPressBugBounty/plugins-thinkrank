@@ -156,7 +156,7 @@ class Vision_Client {
      */
     public static function capable_providers(): array {
         return [
-            'openai' => 'gpt-5-mini',
+            'openai' => 'gpt-6.1-terra',
             'claude' => 'claude-sonnet-5',
             'gemini' => Settings::DEFAULT_GEMINI_MODEL,
         ];
@@ -763,6 +763,16 @@ class Vision_Client {
      * @throws \Exception On API failure.
      */
     private function call_openai(string $api_key, string $model, string $prompt, array $image, string $base_url = OpenAI_Client::API_BASE_URL, int $compatible_max_tokens = 300): string {
+        $base_url = rtrim(trim($base_url), '/');
+        if ('' === $base_url) {
+            $base_url = OpenAI_Client::API_BASE_URL;
+        }
+
+        // A saved ai_vision_model from before OpenAI shut down GPT-5 (#1893).
+        if (OpenAI_Client::API_BASE_URL === $base_url) {
+            $model = OpenAI_Client::normalize_model($model);
+        }
+
         $body = [
             'model'    => $model,
             'messages' => [[
@@ -780,13 +790,9 @@ class Vision_Client {
             'max_completion_tokens' => 4000,
         ];
 
-        if (0 === strpos($model, 'gpt-5')) {
-            $body['reasoning_effort'] = 'minimal';
-        }
-
-        $base_url = rtrim(trim($base_url), '/');
-        if ('' === $base_url) {
-            $base_url = OpenAI_Client::API_BASE_URL;
+        $effort = OpenAI_Client::reasoning_effort_for($model, 'minimal');
+        if ('' !== $effort) {
+            $body['reasoning_effort'] = $effort;
         }
 
         // Ollama, LM Studio and vLLM reject max_completion_tokens — it is a
@@ -1012,6 +1018,7 @@ class Vision_Client {
 
             // The provider answered, so the request is billed: ask() logs it.
             $this->reply_tokens = self::tokens_used($data);
+            Usage_Meter::add($data);
 
             return $data;
         }

@@ -1002,6 +1002,16 @@ body.thinkrank-setup-wizard-active #wpbody-content {
 	margin: 0 0 10px;
 }
 
+/* Informational migration notices that do not keep the source active (#1836). */
+.tr-wizard__import-notes {
+	margin: 10px 0 0;
+	padding-left: 18px;
+	list-style: disc;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: $tr-text-3;
+}
+
 .tr-wizard__row-icon {
 	display: inline-flex;
 	align-items: center;

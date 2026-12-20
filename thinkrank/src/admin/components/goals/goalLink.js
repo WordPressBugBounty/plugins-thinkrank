@@ -72,14 +72,32 @@ const scrollToGoalTarget = (item) => {
 };
 
 /**
+ * The filters a tab keeps on the URL, which a goal link resets before writing
+ * its own. Without this a tab that mounts reads the status, search and page
+ * an earlier visit left there, and "Write meta descriptions for 48 pages"
+ * opens on drafts or a search that matches none of them (#1847). The post
+ * type stays unless the link sets one, as the open tab's handler does.
+ */
+const TAB_URL_FILTERS = {
+	'bulk-snippets': [
+		'snippet_issue',
+		'snippet_status',
+		'snippet_search',
+		'snippet_page',
+	],
+};
+
+/**
  * Put a link's params on the current URL, where the destination tab reads
  * them, without adding a history entry.
  *
- * @param {Object} params Link params.
+ * @param {Object}   params Link params.
+ * @param {string[]} reset  URL filters to drop first.
  */
-const writeParamsToUrl = (params = {}) => {
+const writeParamsToUrl = (params = {}, reset = []) => {
 	try {
 		const url = new URL(window.location.href);
+		reset.forEach((key) => url.searchParams.delete(key));
 		Object.entries(params).forEach(([key, value]) => {
 			url.searchParams.set(key, String(value));
 		});
@@ -123,7 +141,7 @@ export const followGoal = (event, link, onNavigate = null) => {
 	if (!link.page && onNavigate) {
 		// The params go on the URL first: a tab that mounts reads them
 		// there, and one that is already open hears the event.
-		writeParamsToUrl(link.params);
+		writeParamsToUrl(link.params, TAB_URL_FILTERS[link.item] || []);
 		onNavigate(link.section, link.item);
 		window.dispatchEvent(
 			new CustomEvent(GOAL_NAVIGATE_EVENT, {

@@ -122,8 +122,8 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
 
             // CRITICAL: SEOPress inverted noindex logic
             // _seopress_robots_index = 'yes' means NOINDEX
-            $noindex = ($meta['_seopress_robots_index'] ?? '') === 'yes' ? 1 : 0;
-            $nofollow = ($meta['_seopress_robots_follow'] ?? '') === 'yes' ? 1 : 0;
+            $noindex = $this->seopress_robots_flag($meta, '_seopress_robots_index');
+            $nofollow = $this->seopress_robots_flag($meta, '_seopress_robots_follow');
 
             // Focus keywords are one comma-separated string. The full list
             // feeds ThinkRank's keyword array (data.focus_keywords); the first
@@ -148,9 +148,9 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
                     'canonical_url'       => $meta['_seopress_robots_canonical'] ?? '',
                     'noindex'             => $noindex,
                     'nofollow'            => $nofollow,
-                    'noarchive'           => ($meta['_seopress_robots_archive'] ?? '') === 'yes' ? 1 : 0,
-                    'noimageindex'        => ($meta['_seopress_robots_imageindex'] ?? '') === 'yes' ? 1 : 0,
-                    'nosnippet'           => ($meta['_seopress_robots_snippet'] ?? '') === 'yes' ? 1 : 0,
+                    'noarchive'           => $this->seopress_robots_flag($meta, '_seopress_robots_archive'),
+                    'noimageindex'        => $this->seopress_robots_flag($meta, '_seopress_robots_imageindex'),
+                    'nosnippet'           => $this->seopress_robots_flag($meta, '_seopress_robots_snippet'),
                     'og_title'            => $this->convert_post_value($meta['_seopress_social_fb_title'] ?? '', $post_id),
                     'og_description'      => $this->convert_post_value($meta['_seopress_social_fb_desc'] ?? '', $post_id),
                     'og_image'            => $meta['_seopress_social_fb_img'] ?? '',
@@ -194,8 +194,8 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
                 continue;
             }
 
-            $noindex = ($meta['_seopress_robots_index'] ?? '') === 'yes' ? 1 : 0;
-            $nofollow = ($meta['_seopress_robots_follow'] ?? '') === 'yes' ? 1 : 0;
+            $noindex = $this->seopress_robots_flag($meta, '_seopress_robots_index');
+            $nofollow = $this->seopress_robots_flag($meta, '_seopress_robots_follow');
 
             $records[] = [
                 'object_id'     => $term_id,
@@ -219,6 +219,26 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
         }
 
         return $records;
+    }
+
+    /**
+     * One of SEOPress's per-object robots checkboxes: 1 when ticked ('yes'),
+     * '' when not.
+     *
+     * SEOPress stores only a ticked box. An unticked one is no decision: the
+     * post type's or taxonomy's robots still apply, so a page with only
+     * nofollow ticked keeps its post type's noindex. A 0 here would be
+     * imported as an explicit `noindex: false` beside the nofollow and make
+     * the page indexable (#1873); the migrator skips ''.
+     *
+     * @since 2.28.0
+     *
+     * @param array  $meta Object meta, meta_key => value
+     * @param string $key  Robots meta key
+     * @return int|string
+     */
+    private function seopress_robots_flag(array $meta, string $key) {
+        return ($meta[$key] ?? '') === 'yes' ? 1 : '';
     }
 
     /**
@@ -308,8 +328,9 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
                         ? ['remove_generator' => '1' === (string) $pro['seopress_woocommerce_meta_generator']]
                         : [],
                     'post_type_settings' => $this->extract_seopress_post_type_settings($titles),
-                    // Per-taxonomy and post type archive templates (#1425).
-                    'taxonomy_settings'          => $this->extract_seopress_archive_templates($titles['seopress_titles_tax_titles'] ?? [], self::TERM_ARCHIVE_VARS),
+                    // Per-taxonomy and post type archive templates (#1425),
+                    // plus each taxonomy's noindex (#1872).
+                    'taxonomy_settings'          => $this->extract_seopress_taxonomy_settings($titles['seopress_titles_tax_titles'] ?? []),
                     'post_type_archive_settings' => $this->extract_seopress_archive_templates($titles['seopress_titles_archive_titles'] ?? [], self::POST_TYPE_ARCHIVE_VARS),
                     'author_archives'    => $this->extract_seopress_author_archives($titles),
                     // Auto image alt is a single toggle in SEOPress (no format).
@@ -318,6 +339,10 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
                         : [],
                     'breadcrumb_settings' => $this->extract_seopress_breadcrumbs($pro),
                     'sitemap_settings'    => $this->normalize_seopress_sitemap($xml_sitemap),
+                    // The index URL SEOPress published, which site owners
+                    // submitted to Search Console: redirected to ThinkRank's
+                    // sitemap after the migration instead of 404ing (#1837).
+                    'legacy_sitemaps'     => $this->extract_seopress_sitemap_files($xml_sitemap),
                 ],
             ],
         ];
@@ -591,6 +616,33 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
     }
 
     /**
+     * Per-taxonomy settings: the archive templates, plus `noindex` when
+     * SEOPress noindexes the whole taxonomy (Titles & Metas → Taxonomies).
+     *
+     * SEOPress applies that flag to every term archive without a robots
+     * override of its own. It travels in
+     * `extended.taxonomy_settings[<taxonomy>].noindex`, which
+     * migrate_archive_noindex() writes to the taxonomy's Content Type Matrix
+     * row. A row that sets robots and no template is carried too (#1872).
+     *
+     * @since 2.28.0
+     *
+     * @param mixed $nodes `seopress_titles_tax_titles`, keyed by taxonomy
+     * @return array taxonomy => {title_template?, description_template?, noindex?}
+     */
+    private function extract_seopress_taxonomy_settings($nodes): array {
+        $settings = $this->extract_seopress_archive_templates($nodes, self::TERM_ARCHIVE_VARS);
+
+        foreach (is_array($nodes) ? $nodes : [] as $taxonomy => $node) {
+            if (is_array($node) && !empty($node['noindex'])) {
+                $settings[(string) $taxonomy]['noindex'] = true;
+            }
+        }
+
+        return $settings;
+    }
+
+    /**
      * Extract SEOPress's author-archive behaviour for ThinkRank's Author
      * Archives feature. The noindex flag travels in data.noindex_archives.
      *
@@ -649,8 +701,9 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
      * omitted (the migrator skips absent keys). Returns ['has_data' => false] when
      * there is nothing to migrate.
      *
-     * NOTE: SEOPress is not installed in this environment; the key paths below
-     * come from SEOPress's documented options schema, not a live capture.
+     * The four built-in types map to their own flags; every other post type and
+     * taxonomy travels in `type_inclusions`, so one the site owner left out of
+     * SEOPress's sitemap stays out of ThinkRank's (#1900).
      *
      * @param array $sitemap seopress_xml_sitemap_option value
      * @return array Canonical sitemap_settings payload
@@ -668,12 +721,105 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
         return [
             'enabled'            => !empty($sitemap['seopress_xml_sitemap_general_enable']),
             'include_images'     => !empty($sitemap['seopress_xml_sitemap_img_enable']),
-            'include_posts'      => !empty($post_types['post']['include']),
-            'include_pages'      => !empty($post_types['page']['include']),
-            'include_categories' => !empty($taxonomies['category']['include']),
-            'include_tags'       => !empty($taxonomies['post_tag']['include']),
+            'include_posts'      => $this->seopress_sitemap_includes($post_types, 'post'),
+            'include_pages'      => $this->seopress_sitemap_includes($post_types, 'page'),
+            'include_categories' => $this->seopress_sitemap_includes($taxonomies, 'category'),
+            'include_tags'       => $this->seopress_sitemap_includes($taxonomies, 'post_tag'),
+            'type_inclusions'    => $this->extract_seopress_type_inclusions($post_types, $taxonomies),
             'has_data'           => true,
         ];
+    }
+
+    /**
+     * Whether SEOPress's sitemap listed one post type or taxonomy.
+     *
+     * SEOPress publishes a type only when its entry's `include` is '1'
+     * (inc/functions/sitemap/template-xml-sitemaps.php). An unticked type is
+     * stored without `include`, or not stored at all, and both mean left out.
+     * An imported or hand-edited option can hold the bare value instead of
+     * the { include: '1' } map; SEOPress reads that the same way
+     * (SitemapOption::normalizeIncludeList()), so this does too.
+     *
+     * @since 2.28.0
+     * @param array  $entries seopress_xml_sitemap_post_types_list or _taxonomies_list
+     * @param string $slug    Post type or taxonomy name
+     * @return bool
+     */
+    private function seopress_sitemap_includes(array $entries, string $slug): bool {
+        $entry = $entries[$slug] ?? null;
+        $value = is_array($entry) ? ($entry['include'] ?? null) : $entry;
+
+        return is_scalar($value) && '1' === (string) $value;
+    }
+
+    /**
+     * SEOPress's sitemap choice for every custom post type and taxonomy (#1900).
+     *
+     * Every stored entry is carried for whatever slug it names. A type this
+     * site registers and SEOPress holds no entry for was never in SEOPress's
+     * sitemap, so it is carried as excluded too; only types ThinkRank's own
+     * sitemap would emit are listed that way. The migration decides which of
+     * these ThinkRank can apply (Snapshot_Migrator::sitemap_type_exclusions()).
+     *
+     * @since 2.28.0
+     * @param array $post_types seopress_xml_sitemap_post_types_list
+     * @param array $taxonomies seopress_xml_sitemap_taxonomies_list
+     * @return array{post_type: array<string, bool>, taxonomy: array<string, bool>}
+     */
+    private function extract_seopress_type_inclusions(array $post_types, array $taxonomies): array {
+        $lists = ['post_type' => $post_types, 'taxonomy' => $taxonomies];
+        $built_in = [
+            'post_type' => ['post', 'page'],
+            'taxonomy'  => ['category', 'post_tag'],
+        ];
+        $registered = [
+            'post_type' => function_exists('get_post_types') ? (array) get_post_types([], 'names') : [],
+            'taxonomy'  => function_exists('get_taxonomies') ? (array) get_taxonomies([], 'names') : [],
+        ];
+        $out = ['post_type' => [], 'taxonomy' => []];
+
+        foreach ($lists as $group => $list) {
+            foreach (array_keys($list) as $slug) {
+                $slug = (string) $slug;
+                if ('' === $slug || in_array($slug, $built_in[$group], true)) {
+                    continue;
+                }
+                $out[$group][$slug] = $this->seopress_sitemap_includes($list, $slug);
+            }
+
+            foreach ($registered[$group] as $slug) {
+                if (!is_string($slug) || '' === $slug || in_array($slug, $built_in[$group], true)
+                    || array_key_exists($slug, $list)) {
+                    continue;
+                }
+
+                $emitted = 'post_type' === $group
+                    ? \ThinkRank\SEO\Content_Type_Settings::sitemap_accepts_post_type($slug)
+                    : \ThinkRank\SEO\Content_Type_Settings::sitemap_accepts_taxonomy($slug);
+
+                if ($emitted) {
+                    $out[$group][$slug] = false;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The sitemap file names SEOPress published (#1837).
+     *
+     * SEOPress serves its index at `/sitemaps.xml` (src/Actions/Sitemap/Router.php)
+     * while its XML sitemap is on. Its per-type children carry a page number
+     * (`post-sitemap1.xml`) and are not listed: the index is the URL that was
+     * submitted and that crawlers come back to.
+     *
+     * @since 2.26.2
+     * @param array $sitemap seopress_xml_sitemap_option value
+     * @return string[] Basenames, empty while SEOPress's sitemap was off
+     */
+    private function extract_seopress_sitemap_files(array $sitemap): array {
+        return empty($sitemap['seopress_xml_sitemap_general_enable']) ? [] : ['sitemaps.xml'];
     }
 
     /**

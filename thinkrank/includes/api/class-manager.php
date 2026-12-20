@@ -1082,7 +1082,9 @@ class Manager {
         $settings = [
             'ai_provider' => $settings_instance->get('ai_provider', \ThinkRank\Core\Settings::AI_PROVIDER_NONE),
             'openai_api_key' => $settings_instance->get('openai_api_key', ''),
-            'openai_model' => $settings_instance->get('openai_model', \ThinkRank\Core\Settings::DEFAULT_OPENAI_MODEL),
+            // Show the model requests actually use: a saved id OpenAI has shut
+            // down would otherwise sit in the Custom model field (#1893).
+            'openai_model' => \ThinkRank\AI\OpenAI_Client::normalize_model((string) $settings_instance->get('openai_model', \ThinkRank\Core\Settings::DEFAULT_OPENAI_MODEL)),
             'claude_api_key' => $settings_instance->get('claude_api_key', ''),
             'claude_model' => $settings_instance->get('claude_model', \ThinkRank\Core\Settings::DEFAULT_CLAUDE_MODEL),
             'gemini_api_key' => $settings_instance->get('gemini_api_key', ''),
@@ -2478,7 +2480,7 @@ class Manager {
     private function test_openai_connection(string $api_key, string $model = ''): array {
         $model = $model !== ''
             ? $model
-            : (string) \ThinkRank\Core\Settings::instance()->get('openai_model', \ThinkRank\Core\Settings::DEFAULT_OPENAI_MODEL);
+            : \ThinkRank\AI\OpenAI_Client::normalize_model((string) \ThinkRank\Core\Settings::instance()->get('openai_model', \ThinkRank\Core\Settings::DEFAULT_OPENAI_MODEL));
 
         $url = 'https://api.openai.com/v1/models';
 

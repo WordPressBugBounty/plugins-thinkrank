@@ -274,7 +274,30 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
             $validation['valid'] = false;
         }
 
+        if (isset($settings[Acf_Image_Alt::SETTING]) && !is_array($settings[Acf_Image_Alt::SETTING])) {
+            $validation['errors'][] = sprintf('%s must be a list of field pairs', Acf_Image_Alt::SETTING);
+            $validation['valid'] = false;
+        }
+
         return $validation;
+    }
+
+    /**
+     * Sanitize settings, reducing the ACF pairs to complete, unique rows.
+     *
+     * @since 2.28.0
+     * @param array  $settings     Settings to sanitize.
+     * @param string $context_type Context type.
+     * @return array
+     */
+    protected function sanitize_settings(array $settings, string $context_type = 'site'): array {
+        $sanitized = parent::sanitize_settings($settings, $context_type);
+
+        if (array_key_exists(Acf_Image_Alt::SETTING, $sanitized)) {
+            $sanitized[Acf_Image_Alt::SETTING] = Acf_Image_Alt::normalize_pairs($sanitized[Acf_Image_Alt::SETTING]);
+        }
+
+        return $sanitized;
     }
 
     /**
@@ -327,6 +350,9 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
             // 'template' rewrites the filename; 'ai' looks at the picture.
             // Defaults to template because AI costs the user money per image.
             'alt_source' => 'template',
+            // ACF Image field => ACF Text field pairs used as an alt source
+            // for the matching image (#1869). Empty: nothing changes.
+            Acf_Image_Alt::SETTING => [],
         ];
     }
 
@@ -400,6 +426,19 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
                 'title' => __('Also write a description', 'thinkrank'),
                 'description' => __('With the AI alt text source, also write the image description from the same AI request. Descriptions already set are kept unless Overwrite is on.', 'thinkrank'),
                 'default' => false
+            ],
+            Acf_Image_Alt::SETTING => [
+                'type' => 'array',
+                'title' => __('Alt text from ACF fields', 'thinkrank'),
+                'description' => __('Pairs of an ACF Image field and an ACF Text or Text Area field, by field key. When an image in a post has no alt text and it is the image chosen in the pair\'s Image field, the Text field from the same post becomes its alt text.', 'thinkrank'),
+                'default' => [],
+                'items' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'image_field' => ['type' => 'string'],
+                        'text_field' => ['type' => 'string'],
+                    ],
+                ],
             ]
         ];
     }
@@ -489,7 +528,12 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
                 // the template first put "IMG 1234" on the page for an image
                 // whose library alt was a proper sentence (#1059). Stored filler
                 // such as "1" or "image" counts as missing, as in the fill (#1209).
-                $alt_val = sanitize_text_field($this->media_library_alt($attachment_id));
+                // A paired ACF description written for this image on this post
+                // comes before both (#1869).
+                $alt_val = $this->paired_acf_alt($id_to_pass, $attachment_id, $settings);
+                if ('' === $alt_val) {
+                    $alt_val = sanitize_text_field($this->media_library_alt($attachment_id));
+                }
                 if ($alt_val === '' || !Alt_Text_Quality::is_descriptive($alt_val)) {
                     $alt_format = (string) ($settings['alt_format'] ?? '');
                     // Sanitized like the Media Library value and the gate's own
@@ -825,6 +869,11 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         // Apply replacements for every token except the separator.
         $value = str_replace(array_keys($replacements), array_values($replacements), $format);
 
+        // Anything still shaped like a token is one this format does not
+        // support, such as a custom field token with an argument. Printed as
+        // it stood, it reached the page next to the file name (#1869).
+        $value = $this->strip_unresolved_tokens($value);
+
         // Split on the separator tokens, drop segments that resolved to empty, then
         // re-join with the separator symbol. This prevents orphaned/leading/trailing
         // separators such as "| Site Name" when a token (e.g. %filename%) is empty.
@@ -841,6 +890,108 @@ class Image_SEO_Manager extends Abstract_SEO_Manager {
         $value = preg_replace('/\s+/', ' ', $value);
 
         return trim($value);
+    }
+
+    /**
+     * Remove tokens no replacement resolved, keeping the separator tokens.
+     *
+     * A token is a percent sign, a name that starts with a letter or an
+     * underscore, an optional argument list in brackets and a closing percent
+     * sign, so "50% off" or a percent-encoded "%20" is left as it is.
+     *
+     * @since 2.28.0
+     * @param string $value Format with the supported tokens already replaced.
+     * @return string
+     */
+    private function strip_unresolved_tokens(string $value): string {
+        return (string) preg_replace_callback(
+            '/%[a-z_][a-z0-9_]*(?:\([^%()]*\))?%/i',
+            static function ($m) {
+                return 1 === preg_match('/^%sep(?:arator)?%$/i', $m[0]) ? $m[0] : '';
+            },
+            $value
+        );
+    }
+
+    /**
+     * Alt text from a paired ACF field for one image of one post, or ''.
+     *
+     * Read only while "Enable alt attributes" is on and at least one pair is
+     * saved. Text that reads as filler ("image", "1") is not used, the same
+     * gate as the Media Library alt, so the next source gets its turn.
+     *
+     * @since 2.28.0
+     * @param int        $post_id       Post the image is rendered for.
+     * @param int        $attachment_id Attachment the image shows, or 0.
+     * @param array|null $settings      Image SEO settings, or null to read them.
+     * @return string
+     */
+    public function paired_acf_alt(int $post_id, int $attachment_id, ?array $settings = null): string {
+        if ($post_id <= 0 || $attachment_id <= 0) {
+            return '';
+        }
+
+        $settings ??= $this->get_settings('site');
+        $pairs      = $settings[Acf_Image_Alt::SETTING] ?? [];
+
+        if (empty($settings['add_missing_alt']) || !is_array($pairs) || [] === $pairs) {
+            return '';
+        }
+
+        $alt = Acf_Image_Alt::alt_for($post_id, $attachment_id, $pairs);
+
+        return ('' !== $alt && Alt_Text_Quality::is_descriptive($alt)) ? $alt : '';
+    }
+
+    /**
+     * Give an attachment image rendered by a template its paired ACF alt text.
+     *
+     * A theme usually prints an ACF image with wp_get_attachment_image(),
+     * which never passes through the_content. WordPress fills its alt from
+     * the Media Library; the paired text takes the place of that value, as
+     * in post content. An alt the caller passed that differs from the Media
+     * Library value is the caller's own and is kept, and so is an image
+     * marked decorative.
+     *
+     * @since 2.28.0
+     * @param array    $attr       Image attributes.
+     * @param \WP_Post $attachment Attachment post.
+     * @return array
+     */
+    public function filter_attachment_image_attributes($attr, $attachment = null): array {
+        $attr = is_array($attr) ? $attr : [];
+
+        if (!$attachment instanceof \WP_Post || is_admin()) {
+            return $attr;
+        }
+
+        $settings = $this->get_settings('site');
+        if (empty($settings['add_missing_alt']) || empty($settings[Acf_Image_Alt::SETTING])) {
+            return $attr;
+        }
+
+        // WordPress strips tags from the library value before using it.
+        $current = trim((string) ($attr['alt'] ?? ''));
+        $library = trim(wp_strip_all_tags($this->media_library_alt((int) $attachment->ID)));
+        if ('' !== $current && $current !== $library) {
+            return $attr;
+        }
+
+        if ($this->is_marked_decorative(array_change_key_case(array_map('strval', array_filter($attr, 'is_scalar')), CASE_LOWER))) {
+            return $attr;
+        }
+
+        $post_id = (int) get_the_ID();
+        if ($post_id <= 0 && function_exists('is_singular') && is_singular()) {
+            $post_id = (int) get_queried_object_id();
+        }
+
+        $alt = $this->paired_acf_alt($post_id, (int) $attachment->ID, $settings);
+        if ('' !== $alt) {
+            $attr['alt'] = $alt;
+        }
+
+        return $attr;
     }
 
     /**

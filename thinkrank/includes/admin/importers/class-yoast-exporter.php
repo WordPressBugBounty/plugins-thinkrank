@@ -707,20 +707,28 @@ class Yoast_Exporter extends Abstract_Plugin_Exporter {
     }
 
     /**
-     * Map Yoast's tri-state post robots values to canonical 0/1 flags.
+     * Map Yoast's tri-state post robots values to canonical flags.
      *
      * Yoast stores `_yoast_wpseo_meta-robots-noindex` as 0 (post-type default),
      * 1 (noindex) or 2 (index) — so ONLY an explicit 1 means noindex; 2 (index)
      * and 0 (default) must not. `_yoast_wpseo_meta-robots-nofollow` is a plain
      * 0/1 boolean (1 = nofollow).
      *
+     * The default is '' rather than 0: it is no decision, and a 0 beside a
+     * nofollow would be imported as an explicit `noindex: false` that
+     * overrides the post type's noindex (#1873). 2 stays 0, an explicit index.
+     *
+     * @since 2.28.0 The post-type default maps to ''.
+     *
      * @param mixed $noindex_raw  Raw meta-robots-noindex value
      * @param mixed $nofollow_raw Raw meta-robots-nofollow value
-     * @return array{noindex:int,nofollow:int}
+     * @return array{noindex:int|string,nofollow:int}
      */
     private function map_yoast_post_robots($noindex_raw, $nofollow_raw): array {
+        $noindex = (int) $noindex_raw;
+
         return [
-            'noindex'  => ((int) $noindex_raw === 1) ? 1 : 0,
+            'noindex'  => $noindex === 1 ? 1 : ($noindex === 2 ? 0 : ''),
             'nofollow' => ((int) $nofollow_raw === 1) ? 1 : 0,
         ];
     }

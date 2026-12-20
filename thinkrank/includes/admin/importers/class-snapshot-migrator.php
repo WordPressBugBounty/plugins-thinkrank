@@ -1966,7 +1966,10 @@ class Snapshot_Migrator {
             $robots = ['noindex' => false];
         }
 
-        $robots['index'] = empty($robots['noindex']);
+        // Only beside a noindex decision: without one the taxonomy's applies.
+        if (array_key_exists('noindex', $robots)) {
+            $robots['index'] = empty($robots['noindex']);
+        }
 
         return $robots;
     }
@@ -2337,8 +2340,9 @@ class Snapshot_Migrator {
             $robots = ['noindex' => false];
         }
 
-        // Default index=true unless noindex was explicitly imported.
-        if (!isset($robots['index'])) {
+        // The index flag mirrors an imported noindex decision. With none, the
+        // post keeps the content type's, so no index flag is stated (#1873).
+        if (array_key_exists('noindex', $robots)) {
             $robots['index'] = empty($robots['noindex']);
         }
 
@@ -4504,8 +4508,8 @@ class Snapshot_Migrator {
      * Matrix (`taxonomy:<slug>` / `archive:blog`), the entities the front end
      * reads robots directives for on those archives.
      *
-     * Reads `extended.taxonomy_settings[<taxonomy>].noindex` (Yoast's and
-     * Slim SEO's shape) and `extended.post_type_archive_settings.post.noindex`.
+     * Reads `extended.taxonomy_settings[<taxonomy>].noindex` (every exporter's
+     * shape) and `extended.post_type_archive_settings.post.noindex`.
      * An entity whose robots were already customised in ThinkRank is left
      * alone, and a source that did NOT noindex an archive writes nothing —
      * "indexed" is the default and restating it would pin the entity.
@@ -4815,7 +4819,7 @@ class Snapshot_Migrator {
      * images, links-per-file, the ping-search-engines toggle and the sitemap-index
      * toggle (Rank Math is always index-based; AIOSEO exposes it explicitly),
      * and a source's per-CPT / per-taxonomy exclusions where its exporter
-     * captures them as `type_inclusions` (Rank Math, #1794). Shared by all
+     * captures them as `type_inclusions` (Rank Math #1794, SEOPress #1900). Shared by all
      * source exporters (Rank Math, AIOSEO, SEOPress,
      * Yoast), which each emit this canonical shape.
      * Non-destructive: a value is written only while ThinkRank still holds its
@@ -5065,13 +5069,22 @@ class Snapshot_Migrator {
     private function report_behaviours_not_carried(array $extended): void {
         $target = trim((string) ($extended['not_found_redirect']['target'] ?? ''));
         if ($target !== '') {
+            // "trashed": the source redirected only the addresses of posts
+            // moved to the trash, not every missing page (#1839).
+            $trashed_only = 'trashed' === ($extended['not_found_redirect']['scope'] ?? '');
             $this->settings_notices[] = [
                 'key'     => 'not_found_redirect',
-                'message' => sprintf(
-                    /* translators: %s: URL the source plugin sent visitors of missing pages to */
-                    __('The plugin you migrated from sent visitors who reached a missing page to %s. ThinkRank shows your theme\'s 404 page instead, which search engines handle better. To keep sending a missing URL somewhere, add a redirect for it under Redirections.', 'thinkrank'),
-                    esc_url_raw($target)
-                ),
+                'message' => $trashed_only
+                    ? sprintf(
+                        /* translators: %s: URL the source plugin sent visitors of trashed posts to */
+                        __('The plugin you migrated from sent visitors who reached the address of a post moved to the trash to %s. ThinkRank shows your theme\'s 404 page instead, which search engines handle better. To keep sending such a URL somewhere, add a redirect for it under Redirections.', 'thinkrank'),
+                        esc_url_raw($target)
+                    )
+                    : sprintf(
+                        /* translators: %s: URL the source plugin sent visitors of missing pages to */
+                        __('The plugin you migrated from sent visitors who reached a missing page to %s. ThinkRank shows your theme\'s 404 page instead, which search engines handle better. To keep sending a missing URL somewhere, add a redirect for it under Redirections.', 'thinkrank'),
+                        esc_url_raw($target)
+                    ),
             ];
         }
 

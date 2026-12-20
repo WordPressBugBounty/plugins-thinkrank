@@ -492,8 +492,13 @@ final class Indexability {
      * post's override. A post-level `noindex: false` beats a
      * noindexed type, exactly as it does in the tag.
      *
+     * WooCommerce's cart, checkout and account pages are noindex too: the
+     * head folds in the noindex WooCommerce adds to them on core's
+     * `wp_robots` filter (#1319), whatever ThinkRank's settings say.
+     *
      * @since 2.14.1
      * @since 2.21.0 The result passes through `thinkrank_post_noindexed`.
+     * @since 2.26.2 WooCommerce's cart, checkout and account pages are noindex.
      *
      * @param \WP_Post $post Post.
      * @return bool
@@ -530,7 +535,50 @@ final class Indexability {
          * @param bool     $noindexed Whether the page says noindex.
          * @param \WP_Post $post      Post.
          */
-        return (bool) apply_filters('thinkrank_post_noindexed', !empty($settings['noindex']), $post);
+        $noindexed = !empty($settings['noindex'])
+            || ('page' === $post->post_type && in_array((int) $post->ID, self::woocommerce_noindex_page_ids(), true));
+
+        return (bool) apply_filters('thinkrank_post_noindexed', $noindexed, $post);
+    }
+
+    /**
+     * The WooCommerce pages WooCommerce serves as noindex.
+     *
+     * WooCommerce marks its cart, checkout and account pages noindex through
+     * core's `wp_robots` filter (`wc_page_no_robots()`), and the head folds
+     * that into ThinkRank's tag (SEO_Manager::merge_wp_robots_directives(),
+     * #1319). Reading only ThinkRank's settings, the robots.txt noindex check
+     * missed those pages while ThinkRank's own default robots.txt disallows
+     * them (#1841). The same pages the sitemap leaves out
+     * (Sitemap_Generator::woocommerce_excluded_page_ids()).
+     *
+     * A site that unhooked WooCommerce's callback serves them indexable, so
+     * none count then. Before WooCommerce has loaded its template functions
+     * the callback is not defined yet, and its default is assumed.
+     *
+     * @since 2.26.2
+     *
+     * @return int[] Page IDs; empty without WooCommerce.
+     */
+    public static function woocommerce_noindex_page_ids(): array {
+        if (!function_exists('wc_get_page_id')) {
+            return [];
+        }
+
+        if (function_exists('wc_page_no_robots') && false === has_filter('wp_robots', 'wc_page_no_robots')) {
+            return [];
+        }
+
+        $ids = [];
+        foreach (['cart', 'checkout', 'myaccount'] as $page) {
+            $id = (int) wc_get_page_id($page);
+            // wc_get_page_id() returns -1 when the page is not configured.
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**
@@ -548,6 +596,41 @@ final class Indexability {
         $settings = self::merge_entity_robots(self::global_robots(), Content_Type_Settings::ENTITY_BLOG_INDEX);
 
         return !empty($settings['noindex']);
+    }
+
+    /**
+     * Whether the robots tag on a post type's archive says noindex.
+     *
+     * The archive has no object of its own to carry an override: the tag reads
+     * the site-wide directives, then the post type's matrix row
+     * (Content_Type_Settings::current_entity_key() answers the post type on
+     * its archive).
+     *
+     * @since 2.28.0
+     *
+     * @param string $post_type Post type name.
+     * @return bool
+     */
+    public static function is_post_type_archive_noindexed(string $post_type): bool {
+        $settings = self::merge_entity_robots(self::global_robots(), $post_type);
+
+        return !empty($settings['noindex']);
+    }
+
+    /**
+     * Whether a request for a post type's archive is redirected elsewhere.
+     *
+     * Only a rule on the archive's URL can move it; there is no per-object
+     * redirect for an archive.
+     *
+     * @since 2.28.0
+     *
+     * @param \WP_Post_Type $post_type Post type.
+     * @param string        $url       The archive's link.
+     * @return bool
+     */
+    public static function is_post_type_archive_redirected(\WP_Post_Type $post_type, string $url): bool {
+        return $url !== '' && self::url_is_redirected($url, $post_type);
     }
 
     /**

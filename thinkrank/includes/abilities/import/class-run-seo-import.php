@@ -57,12 +57,24 @@ class Run_Seo_Import extends Ability_Base {
 	private const MAX_PAGES = 1000;
 
 	/**
+	 * Most entries kept in each sample list of the result (kept values,
+	 * refusals), matching the Migration screen.
+	 */
+	private const SAMPLE_LIMIT = 10;
+
+	/**
+	 * Most posts with staged schema the result names, matching the Migration
+	 * screen's STAGED_POSTS_LIMIT.
+	 */
+	private const STAGED_POSTS_LIMIT = 20;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
 		$this->id          = 'thinkrank/run-seo-import';
 		$this->label       = __( 'Run SEO Data Import', 'thinkrank' );
-		$this->description = __( 'Import SEO data from another plugin (Yoast, RankMath, SEOPress, AIOSEO, Squirrly, Slim SEO, or SureRank) into ThinkRank. Exports the source to a snapshot then migrates it; existing ThinkRank values are never overwritten and the source plugin\'s own meta and settings are left intact. The content_blocks type (RankMath only) edits post content: it rewrites RankMath FAQ and HowTo blocks into ThinkRank blocks. Each converted post gets a revision, or a restorable backup where revisions are disabled. Pass types to limit the run, for example to leave content_blocks out. Posts with malformed block markup are left unchanged and listed in errors. Returns aggregate export/migration counters. Run preview-seo-import first to see what would change; get-import-status reports on the snapshot afterwards.', 'thinkrank' );
+		$this->description = __( 'Import SEO data from another plugin (Yoast, RankMath, SEOPress, AIOSEO, Squirrly, Slim SEO, or SureRank) into ThinkRank. Exports the source to a snapshot then migrates it; existing ThinkRank values are never overwritten and the source plugin\'s own meta and settings are left intact. The content_blocks type (RankMath only) edits post content: it rewrites RankMath FAQ and HowTo blocks into ThinkRank blocks. Each converted post gets a revision, or a restorable backup where revisions are disabled. Pass types to limit the run, for example to leave content_blocks out. Posts with malformed block markup are left unchanged and listed in errors. Returns aggregate export/migration counters, plus what was not carried over: kept counts records whose existing ThinkRank value was kept over a different source value (kept_sample names some), settings_notices lists source behaviours that were not imported or need a manual step (each a key and a message, for example robots_txt_kept, skipped_redirect_rules, unreadable_rows, not_found_redirect, sitemap_types_kept_out), and the schema fields report schema staged in the editor or with no ThinkRank equivalent. success only means the run finished without errors: read those fields before telling the user everything came across, and before deactivating the source plugin. Run preview-seo-import first to see what would change; get-import-status reports on the snapshot afterwards.', 'thinkrank' );
 	}
 
 	/**
@@ -140,6 +152,84 @@ class Run_Seo_Import extends Ability_Base {
 				'migrated' => [
 					'type'                 => 'object',
 					'additionalProperties' => true,
+					'properties'           => [
+						'processed'           => [ 'type' => 'integer' ],
+						'skipped'             => [ 'type' => 'integer' ],
+						'failed'              => [ 'type' => 'integer' ],
+						'analyzed'            => [ 'type' => 'integer' ],
+						'keywords_seeded'     => [ 'type' => 'integer' ],
+						'pro_required'        => [ 'type' => 'integer' ],
+						'rejected'            => [ 'type' => 'integer' ],
+						'rejected_sample'     => [
+							'type'  => 'array',
+							'items' => [ 'type' => 'string' ],
+						],
+						'kept'                => [
+							'type'        => 'integer',
+							'description' => __( 'Records whose existing ThinkRank value was kept, so the different source value was not imported.', 'thinkrank' ),
+						],
+						'kept_sample'         => [
+							'type'        => 'array',
+							'description' => __( 'Up to 10 of those records, with the fields that were kept.', 'thinkrank' ),
+							'items'       => [
+								'type'       => 'object',
+								'properties' => [
+									'object_id'   => [ 'type' => 'integer' ],
+									'object_type' => [ 'type' => 'string' ],
+									'label'       => [ 'type' => 'string' ],
+									'fields'      => [
+										'type'  => 'array',
+										'items' => [ 'type' => 'string' ],
+									],
+								],
+							],
+						],
+						'settings_notices'    => [
+							'type'        => 'array',
+							'description' => __( 'Source behaviours that were not carried over or need a manual step, one per key.', 'thinkrank' ),
+							'items'       => [
+								'type'       => 'object',
+								'properties' => [
+									'key'     => [ 'type' => 'string' ],
+									'message' => [ 'type' => 'string' ],
+								],
+							],
+						],
+						'schema_staged'       => [
+							'type'        => 'integer',
+							'description' => __( 'Posts whose schema was staged in the editor and is not published until deployed from that post.', 'thinkrank' ),
+						],
+						'schema_staged_posts' => [
+							'type'        => 'array',
+							'description' => __( 'Up to 20 of those posts.', 'thinkrank' ),
+							'items'       => [
+								'type'       => 'object',
+								'properties' => [
+									'id'         => [ 'type' => 'integer' ],
+									'title'      => [ 'type' => 'string' ],
+									'edit_url'   => [ 'type' => 'string' ],
+									'has_fields' => [ 'type' => 'boolean' ],
+								],
+							],
+						],
+						'schema_unsupported'  => [
+							'type'                 => 'object',
+							'description'          => __( 'Post schema types with no ThinkRank equivalent, with how many posts had each.', 'thinkrank' ),
+							'additionalProperties' => [ 'type' => 'integer' ],
+						],
+						'schema_not_imported' => [
+							'type'        => 'array',
+							'description' => __( 'Site-wide schema with no ThinkRank home, by kind.', 'thinkrank' ),
+							'items'       => [
+								'type'       => 'object',
+								'properties' => [
+									'key'   => [ 'type' => 'string' ],
+									'label' => [ 'type' => 'string' ],
+									'count' => [ 'type' => 'integer' ],
+								],
+							],
+						],
+					],
 				],
 				'errors'   => [
 					'type'  => 'array',
@@ -199,14 +289,22 @@ class Run_Seo_Import extends Ability_Base {
 			'types'    => $types,
 			'exported' => $exported,
 			'migrated' => [
-				'processed'       => $migrated['processed'],
-				'skipped'         => $migrated['skipped'],
-				'failed'          => $migrated['failed'],
-				'analyzed'        => $migrated['analyzed'],
-				'keywords_seeded' => $migrated['keywords_seeded'],
-				'pro_required'    => $migrated['pro_required'],
-				'rejected'        => $migrated['rejected'],
-				'rejected_sample' => $migrated['rejected_sample'],
+				'processed'           => $migrated['processed'],
+				'skipped'             => $migrated['skipped'],
+				'failed'              => $migrated['failed'],
+				'analyzed'            => $migrated['analyzed'],
+				'keywords_seeded'     => $migrated['keywords_seeded'],
+				'pro_required'        => $migrated['pro_required'],
+				'rejected'            => $migrated['rejected'],
+				'rejected_sample'     => $migrated['rejected_sample'],
+				'kept'                => $migrated['kept'],
+				'kept_sample'         => $migrated['kept_sample'],
+				'settings_notices'    => $migrated['settings_notices'],
+				'schema_staged'       => $migrated['schema_staged'],
+				'schema_staged_posts' => $migrated['schema_staged_posts'],
+				// An empty map is an object in the output schema.
+				'schema_unsupported'  => (object) $migrated['schema_unsupported'],
+				'schema_not_imported' => $migrated['schema_not_imported'],
 			],
 			'errors'   => $migrated['errors'],
 		];
@@ -257,10 +355,12 @@ class Run_Seo_Import extends Ability_Base {
 	/**
 	 * Resolve the exporter for a source plugin.
 	 *
+	 * Protected so a test can stub the export half of the run.
+	 *
 	 * @param string $plugin Source plugin slug.
 	 * @return object|null Exporter instance or null when unknown.
 	 */
-	private function get_exporter( $plugin ) {
+	protected function get_exporter( $plugin ) {
 		switch ( $plugin ) {
 			case 'yoast':
 				return new Yoast_Exporter();
@@ -319,17 +419,24 @@ class Run_Seo_Import extends Ability_Base {
 	 * @return array<string, mixed> Aggregate counters and any errors.
 	 */
 	private function run_migration( $plugin, array $types ) {
-		$migrator = new Snapshot_Migrator();
+		$migrator = $this->create_migrator();
 		$totals   = [
-			'processed'       => 0,
-			'skipped'         => 0,
-			'failed'          => 0,
-			'analyzed'        => 0,
-			'keywords_seeded' => 0,
-			'pro_required'    => 0,
-			'rejected'        => 0,
-			'rejected_sample' => [],
-			'errors'          => [],
+			'processed'           => 0,
+			'skipped'             => 0,
+			'failed'              => 0,
+			'analyzed'            => 0,
+			'keywords_seeded'     => 0,
+			'pro_required'        => 0,
+			'rejected'            => 0,
+			'rejected_sample'     => [],
+			'kept'                => 0,
+			'kept_sample'         => [],
+			'settings_notices'    => [],
+			'schema_staged'       => 0,
+			'schema_staged_posts' => [],
+			'schema_unsupported'  => [],
+			'schema_not_imported' => [],
+			'errors'              => [],
 		];
 
 		foreach ( $types as $type ) {
@@ -359,10 +466,12 @@ class Run_Seo_Import extends Ability_Base {
 				$totals['pro_required'] += (int) ( $result['pro_required'] ?? 0 );
 				$totals['rejected']     += (int) ( $result['rejected'] ?? 0 );
 				foreach ( (array) ( $result['rejected_sample'] ?? [] ) as $reason ) {
-					if ( count( $totals['rejected_sample'] ) < 10 ) {
+					if ( count( $totals['rejected_sample'] ) < self::SAMPLE_LIMIT ) {
 						$totals['rejected_sample'][] = (string) $reason;
 					}
 				}
+
+				$totals = $this->add_left_behind( $totals, $result );
 
 				// Per-post failures (content_blocks: a post whose block markup
 				// could not be converted safely and was left as it was). The
@@ -380,5 +489,81 @@ class Run_Seo_Import extends Ability_Base {
 		$migrator->update_manifest_migration_info( $plugin );
 
 		return $totals;
+	}
+
+	/**
+	 * Add what one chunk did not carry over to the running totals (#1836).
+	 *
+	 * The same fields the Migration screen reads from /import/migrate: kept
+	 * values (#1773), the settings notices (#1756, #1758) and the schema
+	 * report (#1286, #1803). Without them the ability reported success while
+	 * robots.txt rules, redirect rules or unreadable rows stayed behind.
+	 *
+	 * @since 2.26.2
+	 * @param array<string, mixed> $totals Running totals.
+	 * @param array<string, mixed> $result One migrate_chunk() result.
+	 * @return array<string, mixed> Updated totals.
+	 */
+	private function add_left_behind( array $totals, array $result ): array {
+		$totals['kept'] += (int) ( $result['kept'] ?? 0 );
+		foreach ( (array) ( $result['kept_sample'] ?? [] ) as $item ) {
+			if ( is_array( $item ) && count( $totals['kept_sample'] ) < self::SAMPLE_LIMIT ) {
+				$totals['kept_sample'][] = [
+					'object_id'   => (int) ( $item['object_id'] ?? 0 ),
+					'object_type' => (string) ( $item['object_type'] ?? '' ),
+					'label'       => (string) ( $item['label'] ?? '' ),
+					'fields'      => array_values( array_map( 'strval', (array) ( $item['fields'] ?? [] ) ) ),
+				];
+			}
+		}
+
+		// One notice per key, first message wins, as on the Migration screen.
+		foreach ( (array) ( $result['settings_notices'] ?? [] ) as $notice ) {
+			$key     = is_array( $notice ) ? (string) ( $notice['key'] ?? '' ) : '';
+			$message = is_array( $notice ) ? (string) ( $notice['message'] ?? '' ) : '';
+			if ( '' === $message || in_array( $key, array_column( $totals['settings_notices'], 'key' ), true ) ) {
+				continue;
+			}
+			$totals['settings_notices'][] = [
+				'key'     => $key,
+				'message' => $message,
+			];
+		}
+
+		$totals['schema_staged'] += (int) ( $result['schema_staged'] ?? 0 );
+		foreach ( (array) ( $result['schema_staged_posts'] ?? [] ) as $post ) {
+			$id = is_array( $post ) ? (int) ( $post['id'] ?? 0 ) : 0;
+			if ( $id <= 0 || count( $totals['schema_staged_posts'] ) >= self::STAGED_POSTS_LIMIT
+				|| in_array( $id, array_column( $totals['schema_staged_posts'], 'id' ), true ) ) {
+				continue;
+			}
+			$totals['schema_staged_posts'][] = [
+				'id'         => $id,
+				'title'      => (string) ( $post['title'] ?? '' ),
+				'edit_url'   => (string) ( $post['edit_url'] ?? '' ),
+				'has_fields' => ! empty( $post['has_fields'] ),
+			];
+		}
+		foreach ( (array) ( $result['schema_unsupported'] ?? [] ) as $type => $count ) {
+			$type                                  = (string) $type;
+			$totals['schema_unsupported'][ $type ] = ( $totals['schema_unsupported'][ $type ] ?? 0 ) + (int) $count;
+		}
+		// The settings chunk reports the site-wide buckets once; the latest
+		// report is the whole of it.
+		if ( isset( $result['schema_not_imported'] ) && is_array( $result['schema_not_imported'] ) ) {
+			$totals['schema_not_imported'] = array_values( $result['schema_not_imported'] );
+		}
+
+		return $totals;
+	}
+
+	/**
+	 * The migrator the run drives. A seam so a test can stub the chunks.
+	 *
+	 * @since 2.26.2
+	 * @return Snapshot_Migrator
+	 */
+	protected function create_migrator() {
+		return new Snapshot_Migrator();
 	}
 }

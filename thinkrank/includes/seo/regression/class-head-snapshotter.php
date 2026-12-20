@@ -170,6 +170,21 @@ class Head_Snapshotter {
             ];
         }
 
+        // A 429 is the host or a firewall rate-limiting the site's requests to
+        // itself, usually from a burst of checks. The server asked to be asked
+        // later; the page did not fail for visitors. Stored as a snapshot it
+        // would read as "the page stopped loading" and become the baseline
+        // (#1889).
+        if (429 === $status) {
+            return [
+                'ok'    => false,
+                'error' => [
+                    'code'    => 'loopback_throttled',
+                    'message' => __('The server answered HTTP 429, too many requests.', 'thinkrank'),
+                ],
+            ];
+        }
+
         return [
             'ok'       => true,
             'snapshot' => self::parse(

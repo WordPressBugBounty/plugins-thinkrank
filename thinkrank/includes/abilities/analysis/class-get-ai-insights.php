@@ -37,7 +37,7 @@ class Get_Ai_Insights extends Ability_Base {
 	public function __construct() {
 		$this->id          = 'thinkrank/get-ai-insights';
 		$this->label       = __( 'Get ThinkRank AI Insights', 'thinkrank' );
-		$this->description = __( 'Read AI traffic recorded on this site from its own server logs: visits referred by AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot and others) with their share of all visits, a daily trend, the landing pages each platform sends visitors to, AI crawler fetches, and the current state of the controls that affect AI visibility (how many AI crawlers robots.txt allows, and whether llms.txt is live and when it was last updated). Counts are first-party request data, not estimates of AI citations. Read-only: change which AI crawlers robots.txt allows with update-site-identity-settings, and see or regenerate llms.txt with get-llms-txt-status and generate-llms-txt.', 'thinkrank' );
+		$this->description = __( 'Read AI traffic recorded on this site from its own server logs: visits referred by AI assistants (ChatGPT, Perplexity, Gemini, Claude, Copilot and others) with their share of uncached pageviews, a daily trend, the landing pages each platform sends visitors to, AI crawler fetches, and the current state of the controls that affect AI visibility (how many AI crawlers robots.txt allows, and whether llms.txt is live and when it was last updated). Counts are first-party request data, not estimates of AI citations. Read-only: change which AI crawlers robots.txt allows with update-site-identity-settings, and see or regenerate llms.txt with get-llms-txt-status and generate-llms-txt.', 'thinkrank' );
 	}
 
 	/**

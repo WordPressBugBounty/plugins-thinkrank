@@ -188,6 +188,22 @@ export function mergeSuggestion(row, edit, suggestion) {
 }
 
 /**
+ * The body of a row's Generate with AI request.
+ *
+ * A focus keyword typed into the row but not saved yet is sent, so the
+ * suggestion is written for it: mergeSuggestion() keeps that keyword, and a
+ * title and description written for the AI's own keyword would sit next to it
+ * (#1845). Without a draft the server uses the saved keyword.
+ *
+ * @param {Object} edit Existing pending edit (may be undefined).
+ * @return {Object} Request data; empty when there is no drafted keyword.
+ */
+export function generateRequestData(edit) {
+	const keyword = (edit?.focus_keyword || '').trim();
+	return keyword ? { focus_keyword: keyword } : {};
+}
+
+/**
  * Which selected rows one AI run should process, respecting the cap.
  *
  * @param {number[]} selectedIds Selected post IDs, in table order.

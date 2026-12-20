@@ -51,7 +51,20 @@ class Usage_Analytics_Endpoint {
      * OpenAI pricing per 1M tokens (USD)
      */
     private const OPENAI_PRICING = [
-        // GPT-5 models (official pricing from OpenAI)
+        // GPT-6 models (official standard-tier pricing from OpenAI)
+        'gpt-6.2-sol' => [
+            'input' => 2.00,
+            'output' => 10.00
+        ],
+        'gpt-6.1-terra' => [
+            'input' => 1.00,
+            'output' => 5.00
+        ],
+        'gpt-6-luna' => [
+            'input' => 0.10,
+            'output' => 0.50
+        ],
+        // GPT-5 models (shut down 11 Dec 2026; kept to price older usage)
         'gpt-5' => [
             'input' => 1.25,
             'output' => 10.00
@@ -626,7 +639,7 @@ class Usage_Analytics_Endpoint {
 
             // Single source of truth for per-row pricing, shared with
             // get_detailed_usage_breakdown() so both tabs always agree.
-            $costs[$provider] += $this->calculate_record_cost($provider, $tokens, $model);
+            $costs[$provider] += $this->calculate_record_cost($provider, $tokens, $model, self::output_tokens_of($metadata));
         }
         
         $costs['total'] = $costs['openai'] + $costs['claude'] + $costs['gemini'] + $costs['openrouter'] + $costs['openai_compatible'];
@@ -1138,7 +1151,7 @@ class Usage_Analytics_Endpoint {
         foreach ($usage_data as $record) {
             $metadata = !empty($record['metadata']) ? json_decode($record['metadata'], true) : [];
             $model = $metadata['actual_model'] ?? $this->get_default_model($record['provider']);
-            $cost = $this->calculate_record_cost($record['provider'], (int) $record['tokens_used'], $model);
+            $cost = $this->calculate_record_cost($record['provider'], (int) $record['tokens_used'], $model, self::output_tokens_of($metadata));
 
             $processed_data[] = [
                 'id' => (int) $record['id'],
@@ -1226,7 +1239,12 @@ class Usage_Analytics_Endpoint {
                     ELSE ''
                 END AS actual_model,
                 COUNT(*) AS records,
-                SUM(tokens_used) AS tokens
+                SUM(tokens_used) AS tokens,
+                SUM(CASE WHEN LOCATE('\"output_tokens\":', metadata) > 0 THEN tokens_used ELSE 0 END) AS split_tokens,
+                SUM(CASE WHEN LOCATE('\"output_tokens\":', metadata) > 0
+                    THEN CAST(SUBSTRING_INDEX(SUBSTRING(metadata, LOCATE('\"output_tokens\":', metadata) + 16), ',', 1) AS UNSIGNED)
+                    ELSE 0
+                END) AS split_output
             FROM `{$table_name}`
             WHERE user_id = %d
             {$date_condition}
@@ -1269,8 +1287,13 @@ class Usage_Analytics_Endpoint {
 
             // Pricing is linear in tokens, so a group priced once equals its
             // rows priced one by one through calculate_costs(), which is what
-            // the Overview tab's Estimated AI Cost card shows.
-            $total_cost += $this->calculate_record_cost($provider, $tokens, $model);
+            // the Overview tab's Estimated AI Cost card shows. Rows that
+            // recorded their output tokens are priced on them; the rest keep
+            // the estimated split.
+            $split_tokens = min($tokens, (int) ($group['split_tokens'] ?? 0));
+            $split_output = min($split_tokens, (int) ($group['split_output'] ?? 0));
+            $total_cost  += $this->calculate_record_cost($provider, $split_tokens, $model, $split_output);
+            $total_cost  += $this->calculate_record_cost($provider, $tokens - $split_tokens, $model);
         }
 
         return [
@@ -1315,22 +1338,44 @@ class Usage_Analytics_Endpoint {
      * @param string $provider AI provider
      * @param int $tokens_used Number of tokens used
      * @param string $model Optional specific model name
+     * @param int|null $output_tokens Output tokens the provider reported, or null to estimate a 70/30 split
      * @return float Estimated cost
      */
-    private function calculate_record_cost(string $provider, int $tokens_used, string $model = ''): float {
+    private function calculate_record_cost(string $provider, int $tokens_used, string $model = '', ?int $output_tokens = null): float {
         // Get pricing using the robust helper method
         $pricing = $this->get_model_pricing($provider, $model);
 
-        if (!$pricing) {
+        if (!$pricing || $tokens_used <= 0) {
             return 0.0;
         }
 
-        // Estimate 70% input, 30% output tokens
-        $input_tokens = $tokens_used * 0.7;
-        $output_tokens = $tokens_used * 0.3;
+        if (null !== $output_tokens && $output_tokens >= 0 && $output_tokens <= $tokens_used) {
+            // The provider's own split, recorded with the row.
+            $input_tokens = $tokens_used - $output_tokens;
+        } else {
+            // A row with only a total (older rows, or a reply that reported no split): estimate 70% input, 30% output.
+            $input_tokens  = $tokens_used * 0.7;
+            $output_tokens = $tokens_used * 0.3;
+        }
 
         return (($input_tokens / 1000000) * $pricing['input']) +
                 (($output_tokens / 1000000) * $pricing['output']);
+    }
+
+    /**
+     * Output tokens a usage row recorded, or null for a row with only a total.
+     *
+     * @since 2.28.0
+     *
+     * @param mixed $metadata Decoded `metadata` column.
+     * @return int|null
+     */
+    private static function output_tokens_of($metadata): ?int {
+        if (!is_array($metadata) || !isset($metadata['output_tokens']) || !is_numeric($metadata['output_tokens'])) {
+            return null;
+        }
+
+        return (int) $metadata['output_tokens'];
     }
 
     /**

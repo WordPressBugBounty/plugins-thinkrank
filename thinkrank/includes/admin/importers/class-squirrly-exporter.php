@@ -419,6 +419,7 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
                     ]),
                     'title_formats'               => $this->extract_title_formats($patterns),
                     'post_type_settings'          => $this->extract_post_type_settings($patterns),
+                    'taxonomy_settings'           => $this->extract_taxonomy_noindex($patterns),
                     'author_archives'             => $this->extract_author_archives($patterns),
                     'local_seo'                   => $this->extract_local_seo($opts, $organization),
                     'sitemap_settings'            => $this->normalize_sitemap($opts),
@@ -973,6 +974,40 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
     }
 
     /**
+     * Taxonomy-wide noindex from the taxonomy patterns (`category`, `tag`,
+     * `tax-<taxonomy>`), in the `taxonomy_settings[<taxonomy>].noindex`
+     * shape migrate_archive_noindex() writes to the taxonomy's Content Type
+     * Matrix row (#1872).
+     *
+     * @since 2.28.0
+     *
+     * @param array $patterns sq_options.patterns
+     * @return array taxonomy => {noindex: true}
+     */
+    private function extract_taxonomy_noindex(array $patterns): array {
+        $settings = [];
+
+        foreach ($patterns as $key => $pattern) {
+            $key = (string) $key;
+            if ($key === 'category') {
+                $taxonomy = 'category';
+            } elseif ($key === 'tag') {
+                $taxonomy = 'post_tag';
+            } elseif (strpos($key, 'tax-') === 0) {
+                $taxonomy = substr($key, 4);
+            } else {
+                continue;
+            }
+
+            if ($taxonomy !== '' && is_array($pattern) && !empty($pattern['noindex'])) {
+                $settings[$taxonomy] = ['noindex' => true];
+            }
+        }
+
+        return $settings;
+    }
+
+    /**
      * Author archive behaviour from the `profile` pattern. The noindex flag
      * travels in data.noindex_archives.
      *
@@ -1315,9 +1350,16 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
      * `404_url_redirect`. ThinkRank has no setting for it, so the migrator
      * reports it rather than let it stop silently.
      *
+     * Both of those are on out of the box, with the home page as the target,
+     * yet Squirrly redirects nothing then (#1839). A missing URL is sent on
+     * only when the 404 pattern's own Redirects switch is on (`scope` "all"),
+     * or, for the address of a trashed post, when its post type's switch is
+     * on (`scope` "trashed"). From 14.2.14 a home page target redirects
+     * neither, because Google reads it as a soft 404.
+     *
      * @since 2.26.2
      * @param array $opts Decoded sq_options
-     * @return array{target?: string} Empty when Squirrly redirected nothing
+     * @return array{target?: string, scope?: string} Empty when Squirrly redirected nothing
      */
     private function extract_not_found_redirect(array $opts): array {
         if (empty($opts['sq_auto_redirects'])) {
@@ -1325,8 +1367,70 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
         }
 
         $target = trim((string) ($opts['404_url_redirect'] ?? ''));
+        if ($target === '') {
+            return [];
+        }
 
-        return $target === '' ? [] : ['target' => $target];
+        if ($this->is_squirrly_home_url($target) && $this->squirrly_skips_home_redirect($opts)) {
+            return [];
+        }
+
+        $patterns = is_array($opts['patterns'] ?? null) ? $opts['patterns'] : [];
+        if (!empty($patterns['404']['do_redirects'])) {
+            return ['target' => $target, 'scope' => 'all'];
+        }
+
+        // Pattern keys that are not post types: their switch never applies
+        // to a trashed post's URL.
+        $not_post_types = ['home', 'category', 'tag', 'shop', 'profile', 'archive', 'search', '404'];
+        foreach ($patterns as $key => $pattern) {
+            $key = (string) $key;
+            if (in_array($key, $not_post_types, true) || strpos($key, 'tax-') === 0) {
+                continue;
+            }
+            if (is_array($pattern) && !empty($pattern['do_redirects'])) {
+                return ['target' => $target, 'scope' => 'trashed'];
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Whether a URL is the site's home page, the way Squirrly's
+     * `isHomeUrl()` compares them: host without `www.`, path without
+     * slashes, any scheme.
+     *
+     * @since 2.26.2
+     * @param string $url URL to test
+     * @return bool
+     */
+    private function is_squirrly_home_url(string $url): bool {
+        $normalize = static function (string $value): string {
+            $host = preg_replace('/^www\./i', '', strtolower((string) wp_parse_url($value, PHP_URL_HOST)));
+            $path = trim((string) wp_parse_url($value, PHP_URL_PATH), '/');
+
+            return $host . '/' . $path;
+        };
+
+        return $normalize($url) === $normalize(home_url());
+    }
+
+    /**
+     * Whether this Squirrly shows the 404 page instead of redirecting to a
+     * home page target, which it does from 14.2.14.
+     *
+     * The running plugin's SQ_VERSION wins over the version Squirrly last
+     * stored in its options. An unknown version is taken as current.
+     *
+     * @since 2.26.2
+     * @param array $opts Decoded sq_options
+     * @return bool
+     */
+    private function squirrly_skips_home_redirect(array $opts): bool {
+        $version = defined('SQ_VERSION') ? (string) constant('SQ_VERSION') : (string) ($opts['sq_version'] ?? '');
+
+        return $version === '' || version_compare($version, '14.2.14', '>=');
     }
 
     /**

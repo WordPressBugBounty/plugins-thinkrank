@@ -120,6 +120,13 @@ class Regression_Guard {
         '_thinkrank_seo_column_metrics',
         '_thinkrank_rank_math_blocks_backup',
         '_thinkrank_rank_math_blocks_backup_hash',
+        // Written while the page is fetched or rendered, so the check itself
+        // would otherwise move the fingerprint and label the next one expected.
+        '_thinkrank_visitor_access',
+        '_thinkrank_indexable',
+        '_thinkrank_link_index',
+        '_thinkrank_keyword_index',
+        '_thinkrank_question_coverage',
     ];
 
     /**
@@ -159,7 +166,7 @@ class Regression_Guard {
         return [
             'post_id'         => (int) $post->ID,
             'url'             => (string) get_permalink($post),
-            'label'           => (string) get_the_title($post),
+            'label'           => self::title_label($post),
             'context_post_id' => (int) $post->ID,
         ];
     }
@@ -215,25 +222,89 @@ class Regression_Guard {
 
         $snapshot = $fetched['snapshot'];
 
-        $result = null;
+        $result  = null;
+        $last_ok = null;
         if (null !== $previous && is_array($previous['snapshot'] ?? null) && self::comparable($previous['snapshot'], $snapshot)) {
+            $last_ok = self::last_ok($previous, $snapshot);
+
+            // Head changes are measured from the last 200 check when the
+            // previous one was an error, so an edit made since then is what
+            // makes them expected.
+            $since = null !== $last_ok && 200 !== (int) ($previous['snapshot']['status'] ?? 0) ? $last_ok : $previous;
+
             $result = Head_Differ::diff(
                 $previous['snapshot'],
                 $snapshot,
-                self::expected_reasons((array) ($previous['context'] ?? []), $context)
+                self::expected_reasons((array) ($since['context'] ?? []), $context),
+                null === $last_ok ? null : $last_ok['snapshot']
             );
+        }
+
+        $record = [
+            'snapshot'            => $snapshot,
+            'context'             => $context,
+            'result'              => $result,
+            'checked_at'          => time(),
+            'previous_checked_at' => null === $result ? null : (int) ($previous['checked_at'] ?? 0),
+        ];
+
+        // While the page answers anything but 200, the record carries the
+        // last 200 check along, so the check after it recovers can compare
+        // heads with it (#1890). A 200 record is its own head baseline.
+        if (200 !== (int) $snapshot['status'] && null !== $last_ok) {
+            $record['last_ok'] = $last_ok;
         }
 
         return [
             'ok'     => true,
-            'record' => [
-                'snapshot'            => $snapshot,
-                'context'             => $context,
-                'result'              => $result,
-                'checked_at'          => time(),
-                'previous_checked_at' => null === $result ? null : (int) ($previous['checked_at'] ?? 0),
-            ],
+            'record' => $record,
         ];
+    }
+
+    /**
+     * The last check of a URL that answered 200, as of the previous check.
+     *
+     * The previous check itself when it answered 200; otherwise the one it
+     * carried along. Only the parts a head comparison needs are kept.
+     *
+     * @since 2.28.0
+     *
+     * @param array<string, mixed> $previous Previous record.
+     * @param array<string, mixed> $current  New snapshot.
+     * @return array{snapshot: array<string, mixed>, context: array<string, string>, checked_at: int}|null
+     */
+    private static function last_ok(array $previous, array $current): ?array {
+        $candidate = 200 === (int) ($previous['snapshot']['status'] ?? 0)
+            ? $previous
+            : ($previous['last_ok'] ?? null);
+
+        if (!is_array($candidate)
+            || !is_array($candidate['snapshot'] ?? null)
+            || 200 !== (int) ($candidate['snapshot']['status'] ?? 0)
+            || !self::comparable($candidate['snapshot'], $current)
+        ) {
+            return null;
+        }
+
+        return [
+            'snapshot'   => $candidate['snapshot'],
+            'context'    => (array) ($candidate['context'] ?? []),
+            'checked_at' => (int) ($candidate['checked_at'] ?? 0),
+        ];
+    }
+
+    /**
+     * A post's title as plain text for a label.
+     *
+     * get_the_title() returns HTML: an apostrophe or a dash comes back as
+     * an entity. The admin screen and Pro's Slack alert print the label as
+     * text, so they showed "O&#8217;Brien".
+     *
+     * @param \WP_Post|int $post Post or post id.
+     * @return string
+     */
+    private static function title_label($post): string {
+        return html_entity_decode(wp_strip_all_tags((string) get_the_title($post)), ENT_QUOTES, 'UTF-8');
     }
 
     /**
@@ -278,7 +349,7 @@ class Regression_Guard {
             }
             $rows[] = [
                 'post_id'    => (int) $id,
-                'label'      => (string) get_the_title((int) $id),
+                'label'      => self::title_label((int) $id),
                 'url'        => (string) ($record['snapshot']['url'] ?? ''),
                 'checked_at' => (int) $record['checked_at'],
                 'counts'     => $record['result']['counts'] ?? null,
@@ -365,10 +436,23 @@ class Regression_Guard {
             return '';
         }
 
+        /**
+         * Filters the post meta keys a Regression Guard check treats as derived.
+         *
+         * A derived key is a cache or index rebuilt on its own, so a change to
+         * it is not an edit. Add a key here when an add-on caches per-post
+         * data that a page view or a check can write.
+         *
+         * @since 2.28.0
+         *
+         * @param string[] $keys Post meta keys left out of the post fingerprint.
+         */
+        $derived = (array) apply_filters('thinkrank_regression_guard_derived_meta_keys', self::DERIVED_META_KEYS);
+
         $meta = [];
         foreach ((array) get_post_meta($post_id) as $key => $values) {
             $key = (string) $key;
-            if (in_array($key, self::DERIVED_META_KEYS, true)) {
+            if (in_array($key, $derived, true)) {
                 continue;
             }
             if (0 === strpos($key, '_thinkrank_') || in_array($key, self::POST_META_KEYS, true)) {
@@ -526,7 +610,13 @@ class Regression_Guard {
             return $error;
         }
 
-        if ('loopback_blocked' === $error['code']) {
+        if ('loopback_throttled' === $error['code']) {
+            $message = sprintf(
+                /* translators: %s: technical detail */
+                __('The server asked the check to come back later (%s). Your host or firewall limits how fast the site can load its own pages; visitors are not affected. Nothing was compared, and the last check is kept. Check again in a few minutes.', 'thinkrank'),
+                $error['message']
+            );
+        } elseif ('loopback_blocked' === $error['code']) {
             $message = sprintf(
                 /* translators: %s: technical detail */
                 __('The page could not be read (%s). Either it is behind a login, password or firewall for logged-out visitors, or the host blocks the site from loading its own pages. Nothing was compared, and the last check is kept.', 'thinkrank'),

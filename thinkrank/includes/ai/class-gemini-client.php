@@ -518,15 +518,8 @@ class Gemini_Client {
             throw new \Exception('Unexpected non-array response from Gemini API');
         }
 
-        // Debug: Log token usage information
-        if (isset($decoded['usageMetadata'])) {
-            $usage = $decoded['usageMetadata'];
-            $prompt_tokens = $usage['promptTokenCount'] ?? 0;
-            $total_tokens = $usage['totalTokenCount'] ?? 0;
-            $output_tokens = $total_tokens - $prompt_tokens;
-
-
-        }
+        // The reply is billed: count its output for the Usages cost estimate.
+        Usage_Meter::add($decoded);
 
         return $decoded;
     }
