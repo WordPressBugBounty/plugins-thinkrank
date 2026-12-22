@@ -1368,7 +1368,16 @@ class Site_Identity_Manager extends Abstract_SEO_Manager {
             return false;
         }
 
-        return in_array(self::path_below_home((string) ($parts['path'] ?? '/')), $known, true);
+        // On a subdirectory install a URL outside the directory belongs to
+        // another site on this host: `/sitemap_index.xml` is the root site's
+        // index, not this install's `/blog/sitemap_index.xml` (#1949).
+        $path      = strtolower((string) ($parts['path'] ?? '/'));
+        $directory = strtolower(self::home_directory());
+        if ('' !== $directory && $path !== $directory && 0 !== strpos($path, $directory . '/')) {
+            return false;
+        }
+
+        return in_array(self::path_below_home($path), $known, true);
     }
 
     /**
@@ -1546,11 +1555,17 @@ class Site_Identity_Manager extends Abstract_SEO_Manager {
      *
      * @since 1.31.0
      *
-     * @return array{content: string, source: string, is_default: bool, in_sync: bool, out_of_sync_reason: string, url: string}
+     * On a subdirectory install none of that reaches a crawler. Crawlers only
+     * read robots.txt at the top of the origin (RFC 9309, section 2.3), and
+     * WordPress registers no robots.txt rewrite below it, so the editor's
+     * rules are reported as not served, with the URL crawlers do read (#1949).
+     *
+     * @return array{content: string, source: string, is_default: bool, in_sync: bool, out_of_sync_reason: string, url: string, subdirectory: bool, crawler_url: string}
      *         The served content and its origin, whether it still reflects the
      *         body the editor is showing, why it does not when it does not
-     *         ('file_drift' or 'crawl_blocked'), and the public URL it is
-     *         served from.
+     *         ('file_drift', 'crawl_blocked' or 'subdirectory'), the URL this
+     *         install would serve it from, whether the install sits below the
+     *         origin, and the robots.txt URL crawlers actually request.
      */
     public function get_robots_txt_delivery(): array {
         $effective = $this->get_effective_robots_txt();
@@ -1586,6 +1601,16 @@ class Site_Identity_Manager extends Abstract_SEO_Manager {
             $reason = $blocked ? 'crawl_blocked' : 'file_drift';
         }
 
+        // Below the origin, nothing this install serves is the crawler's
+        // robots.txt, whatever the bodies say. That outranks both reasons
+        // above: rewriting a file or lifting a crawl block would not change
+        // what a crawler receives.
+        $subdirectory = '' !== self::home_directory();
+        if ($managed && $subdirectory) {
+            $in_sync = false;
+            $reason  = 'subdirectory';
+        }
+
         return [
             'content' => $effective['content'],
             'source' => $effective['source'],
@@ -1593,7 +1618,37 @@ class Site_Identity_Manager extends Abstract_SEO_Manager {
             'in_sync' => $in_sync,
             'out_of_sync_reason' => $reason,
             'url' => home_url('/robots.txt'),
+            'subdirectory' => $subdirectory,
+            'crawler_url' => self::origin_robots_url(),
         ];
+    }
+
+    /**
+     * The install's directory below the origin, without a trailing slash.
+     *
+     * @since 2.28.1
+     * @return string '' for an install at the top of its origin, else e.g. '/blog'.
+     */
+    private static function home_directory(): string {
+        return rtrim((string) wp_parse_url(home_url('/'), PHP_URL_PATH), '/');
+    }
+
+    /**
+     * The robots.txt crawlers request for this install's origin.
+     *
+     * @since 2.28.1
+     * @return string
+     */
+    private static function origin_robots_url(): string {
+        $home = wp_parse_url(home_url('/'));
+
+        if (!is_array($home) || empty($home['host'])) {
+            return home_url('/robots.txt');
+        }
+
+        return ($home['scheme'] ?? 'https') . '://' . $home['host']
+            . (isset($home['port']) ? ':' . $home['port'] : '')
+            . '/robots.txt';
     }
 
     /**
@@ -4466,13 +4521,31 @@ class Site_Identity_Manager extends Abstract_SEO_Manager {
             '/license.txt',
         ];
 
-        // WooCommerce: keep cart/checkout/account and add-to-cart query URLs out
-        // of the index to avoid crawl noise and duplicate/session URLs (parity
-        // with Rank Math's WooCommerce robots defaults).
+        // WooCommerce: keep add-to-cart query URLs out of the crawl, as they
+        // are session URLs that duplicate the product page.
+        //
+        // The cart, checkout and account pages are only disallowed when
+        // WooCommerce does not already serve them noindex. A crawler that is
+        // disallowed never reads the noindex, so the URL can still be indexed
+        // from links, and the Robots.txt screen rightly warned about
+        // ThinkRank's own defaults on every WooCommerce site (#1917). Where a
+        // site unhooked WooCommerce's noindex, the Disallow lines stay.
         if (class_exists('WooCommerce')) {
-            $default_disallows[] = '/cart/';
-            $default_disallows[] = '/checkout/';
-            $default_disallows[] = '/my-account/';
+            $noindexed = Indexability::woocommerce_noindex_page_ids();
+            $wc_pages  = [
+                'cart'      => '/cart/',
+                'checkout'  => '/checkout/',
+                'myaccount' => '/my-account/',
+            ];
+
+            foreach ($wc_pages as $page => $path) {
+                $page_id = function_exists('wc_get_page_id') ? (int) wc_get_page_id($page) : 0;
+
+                if ($page_id <= 0 || !in_array($page_id, $noindexed, true)) {
+                    $default_disallows[] = $path;
+                }
+            }
+
             $default_disallows[] = '/*add-to-cart=*';
         }
 

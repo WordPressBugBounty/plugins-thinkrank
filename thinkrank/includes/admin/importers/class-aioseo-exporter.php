@@ -26,6 +26,11 @@ if (!defined('ABSPATH')) {
 class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
 
     /**
+     * AIOSEO robots flags that have a ThinkRank equivalent.
+     */
+    private const ROBOTS_FLAGS = ['noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet'];
+
+    /**
      * Cached table columns from DESCRIBE
      *
      * @var array|null
@@ -550,6 +555,10 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
         $dynamic = is_string($dynamic_raw) ? json_decode($dynamic_raw, true) : [];
         $dynamic_sa = is_array($dynamic['searchAppearance'] ?? null) ? $dynamic['searchAppearance'] : [];
 
+        // Search Appearance > Advanced > Global Robots Meta, when its custom
+        // rules are switched on (#1958).
+        $global_robots = $this->extract_aioseo_global_robots($search_appearance);
+
         return [
             [
                 'type'          => 'settings',
@@ -568,6 +577,7 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
                         'author' => $this->archive_noindex($archives['author'] ?? []),
                         'date'   => $this->archive_noindex($archives['date'] ?? []),
                     ],
+                    'global_robots'        => $global_robots,
                     // Default Twitter card ('summary'/'summary_large_image') for
                     // ThinkRank's Social Meta settings.
                     'twitter_card_type'    => (string) ($social['twitter']['general']['defaultCardType'] ?? ''),
@@ -606,10 +616,11 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
                     // Global-SEO per-post-type templates (template dialect:
                     // %title%/%sitename%/%sep%/…) — a DIFFERENT vocabulary from
                     // title_formats, resolved by a different renderer.
-                    'post_type_settings' => $this->extract_aioseo_post_type_settings($dynamic_sa),
-                    // Per-taxonomy and post type archive templates (#1425).
-                    'taxonomy_settings'          => $this->extract_aioseo_taxonomy_settings($dynamic_sa['taxonomies'] ?? []),
-                    'post_type_archive_settings' => $this->extract_aioseo_archive_templates($dynamic_sa['archives'] ?? [], self::POST_TYPE_ARCHIVE_TAGS),
+                    'post_type_settings' => $this->extract_aioseo_post_type_settings($dynamic_sa, $global_robots),
+                    // Per-taxonomy and post type archive templates (#1425),
+                    // plus each one's noindex (#1872, #1910).
+                    'taxonomy_settings'          => $this->extract_aioseo_taxonomy_settings($dynamic_sa['taxonomies'] ?? [], $global_robots),
+                    'post_type_archive_settings' => $this->extract_aioseo_post_type_archive_settings($dynamic_sa['archives'] ?? []),
                     'author_archives'    => $this->extract_aioseo_author_archives($archives),
                     'breadcrumb_settings' => $this->extract_aioseo_breadcrumbs(is_array($options['breadcrumbs'] ?? null) ? $options['breadcrumbs'] : []),
                     // Webmaster-tools verification codes. ThinkRank only renders
@@ -664,6 +675,54 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
         }
 
         return !empty($robots['noindex']);
+    }
+
+    /**
+     * The directives AIOSEO's Global Robots Meta applies to everything that
+     * inherits it (#1958).
+     *
+     * AIOSEO only reads the flags when the rule's `default` switch is off, so
+     * a saved flag under an active default is inert and nothing is returned.
+     *
+     * @since 2.28.1
+     *
+     * @param array $search_appearance AIOSEO searchAppearance subtree
+     * @return string[] Active directives, e.g. ['noindex', 'nofollow']
+     */
+    private function extract_aioseo_global_robots(array $search_appearance): array {
+        $robots = $search_appearance['advanced']['globalRobotsMeta'] ?? null;
+        if (!is_array($robots) || !array_key_exists('default', $robots) || !empty($robots['default'])) {
+            return [];
+        }
+
+        $directives = [];
+        foreach (self::ROBOTS_FLAGS as $flag) {
+            if (!empty($robots[$flag])) {
+                $directives[] = $flag;
+            }
+        }
+
+        return $directives;
+    }
+
+    /**
+     * Whether an AIOSEO node has its own robots rule that indexes it.
+     *
+     * A post type or taxonomy whose custom robots are switched on does not
+     * inherit the Global Robots Meta in AIOSEO, so under a global noindex it
+     * stays indexed (#1958).
+     *
+     * @param array $node AIOSEO postTypes/taxonomies node
+     * @return bool
+     */
+    private function has_custom_index_robots(array $node): bool {
+        if (array_key_exists('show', $node) && !$node['show']) {
+            return false;
+        }
+
+        $robots = $node['advanced']['robotsMeta'] ?? null;
+
+        return is_array($robots) && array_key_exists('default', $robots) && empty($robots['default']) && empty($robots['noindex']);
     }
 
     /**
@@ -797,10 +856,17 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
      * %title%/%sitename% dialect. A post type's noindex only counts when its
      * robotsMeta default flag is off (custom robots active).
      *
-     * @param array $dynamic_sa aioseo_options_dynamic searchAppearance subtree
+     * Under an active Global Robots Meta, a post type whose own custom rule
+     * sets no directive is carried as an explicit `index`, since in AIOSEO it
+     * does not inherit the global rule (#1958).
+     *
+     * @since 2.28.1 Takes the global robots directives.
+     *
+     * @param array    $dynamic_sa    aioseo_options_dynamic searchAppearance subtree
+     * @param string[] $global_robots Active Global Robots Meta directives
      * @return array Map of post_type => {title_template, description_template, noindex}
      */
-    private function extract_aioseo_post_type_settings(array $dynamic_sa): array {
+    private function extract_aioseo_post_type_settings(array $dynamic_sa, array $global_robots = []): array {
         $settings = [];
 
         foreach ($dynamic_sa['postTypes'] ?? [] as $post_type => $pt) {
@@ -825,10 +891,13 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
             $robots = $pt['advanced']['robotsMeta'] ?? [];
             if (is_array($robots) && empty($robots['default'])) {
                 $directives = [];
-                foreach (['noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet'] as $flag) {
+                foreach (self::ROBOTS_FLAGS as $flag) {
                     if (!empty($robots[$flag])) {
                         $directives[] = $flag;
                     }
+                }
+                if (empty($directives) && !empty($global_robots)) {
+                    $directives[] = 'index';
                 }
                 if (!empty($directives)) {
                     $pt_settings['custom_robots'] = true;
@@ -905,20 +974,63 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
     /**
      * Per-taxonomy settings: the archive templates, plus `noindex` when
      * AIOSEO noindexes the whole taxonomy (custom robots with noindex, or
-     * "Show in Search Results" off), for migrate_archive_noindex(). A
-     * taxonomy that sets robots and no template is carried too (#1872).
+     * "Show in Search Results" off) and `nofollow` when its custom robots say
+     * nofollow, for migrate_archive_noindex(). A taxonomy that sets robots
+     * and no template is carried too (#1872).
+     *
+     * Under a Global Robots Meta noindex, a taxonomy whose own custom rule
+     * indexes it carries `index: true`, since in AIOSEO it does not
+     * inherit the global rule (#1958).
      *
      * @since 2.28.0
+     * @since 2.28.1 Carries the taxonomy's nofollow (#1914) and takes the
+     *               global robots directives.
      *
-     * @param mixed $nodes searchAppearance.taxonomies, keyed by taxonomy
-     * @return array taxonomy => {title_template?, description_template?, noindex?}
+     * @param mixed    $nodes         searchAppearance.taxonomies, keyed by taxonomy
+     * @param string[] $global_robots Active Global Robots Meta directives
+     * @return array taxonomy => {title_template?, description_template?, noindex?, nofollow?, index?}
      */
-    private function extract_aioseo_taxonomy_settings($nodes): array {
+    private function extract_aioseo_taxonomy_settings($nodes, array $global_robots = []): array {
         $settings = $this->extract_aioseo_archive_templates($nodes, self::TERM_ARCHIVE_TAGS);
+        $global_noindex = in_array('noindex', $global_robots, true);
 
         foreach (is_array($nodes) ? $nodes : [] as $taxonomy => $node) {
-            if (is_array($node) && $this->archive_noindex($node)) {
+            if (!is_array($node)) {
+                continue;
+            }
+            if ($this->archive_noindex($node)) {
                 $settings[(string) $taxonomy]['noindex'] = true;
+            } elseif ($global_noindex && $this->has_custom_index_robots($node)) {
+                $settings[(string) $taxonomy]['index'] = true;
+            }
+            // Like noindex, read only with the taxonomy's custom robots on.
+            $robots = $node['advanced']['robotsMeta'] ?? [];
+            if (is_array($robots) && empty($robots['default']) && !empty($robots['nofollow'])) {
+                $settings[(string) $taxonomy]['nofollow'] = true;
+            }
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Per-post-type-archive settings: the archive templates, plus `noindex`
+     * when AIOSEO noindexes the archive (custom robots with noindex, or
+     * "Show in Search Results" off), which it does apart from the type's
+     * items. migrate_archive_noindex() writes it to the type's archive-only
+     * noindex (#1910).
+     *
+     * @since 2.28.1
+     *
+     * @param mixed $nodes searchAppearance.archives, keyed by post type
+     * @return array post_type => {title_template?, description_template?, noindex?}
+     */
+    private function extract_aioseo_post_type_archive_settings($nodes): array {
+        $settings = $this->extract_aioseo_archive_templates($nodes, self::POST_TYPE_ARCHIVE_TAGS);
+
+        foreach (is_array($nodes) ? $nodes : [] as $post_type => $node) {
+            if (is_array($node) && $this->archive_noindex($node)) {
+                $settings[(string) $post_type]['noindex'] = true;
             }
         }
 
@@ -1202,6 +1314,12 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
             // AIOSEO's `indexes` flag is the equivalent of ThinkRank's sitemap
             // index toggle (an index that points at per-type child sitemaps).
             'use_sitemap_index'  => !empty($general['indexes']),
+            // Every custom post type and taxonomy, not only the four built-ins
+            // above, so one left out of AIOSEO's sitemap stays out (#1959).
+            'type_inclusions'    => $this->extract_aioseo_type_inclusions([
+                'post_type' => is_array($general['postTypes'] ?? null) ? $post_types : null,
+                'taxonomy'  => is_array($general['taxonomies'] ?? null) ? $taxonomies : null,
+            ]),
             'has_data'           => true,
         ];
 
@@ -1226,6 +1344,66 @@ class AIOSEO_Exporter extends Abstract_Plugin_Exporter {
         }
 
         return $normalized;
+    }
+
+    /**
+     * AIOSEO's sitemap choice for every custom post type and taxonomy (#1959).
+     *
+     * With "Include All" on, AIOSEO lists every public type, so nothing is
+     * excluded. Otherwise only the selected slugs are in its sitemap: each is
+     * carried as included, and every other type this site registers is
+     * carried as excluded when ThinkRank's own sitemap would emit it. The
+     * built-ins have flags of their own. A group whose node is missing is
+     * left out. The migration decides which of these ThinkRank can apply
+     * (Snapshot_Migrator::sitemap_type_exclusions()).
+     *
+     * @since 2.28.1
+     *
+     * @param array<string, array{all: bool, included: array}|null> $nodes Inclusion nodes by group
+     * @return array{post_type: array<string, bool>, taxonomy: array<string, bool>}
+     */
+    private function extract_aioseo_type_inclusions(array $nodes): array {
+        $built_in = [
+            'post_type' => ['post', 'page'],
+            'taxonomy'  => ['category', 'post_tag'],
+        ];
+        $out = ['post_type' => [], 'taxonomy' => []];
+
+        foreach ($built_in as $group => $skip) {
+            $node = $nodes[$group] ?? null;
+            if (!is_array($node) || !empty($node['all'])) {
+                continue;
+            }
+
+            $included = array_values(array_filter(array_map('strval', array_filter($node['included'], 'is_scalar'))));
+            foreach ($included as $slug) {
+                if (!in_array($slug, $skip, true)) {
+                    $out[$group][$slug] = true;
+                }
+            }
+
+            if ('post_type' === $group) {
+                $registered = function_exists('get_post_types') ? (array) get_post_types([], 'names') : [];
+            } else {
+                $registered = function_exists('get_taxonomies') ? (array) get_taxonomies([], 'names') : [];
+            }
+
+            foreach ($registered as $slug) {
+                if (!is_string($slug) || '' === $slug || in_array($slug, $skip, true) || in_array($slug, $included, true)) {
+                    continue;
+                }
+
+                $emitted = 'post_type' === $group
+                    ? \ThinkRank\SEO\Content_Type_Settings::sitemap_accepts_post_type($slug)
+                    : \ThinkRank\SEO\Content_Type_Settings::sitemap_accepts_taxonomy($slug);
+
+                if ($emitted) {
+                    $out[$group][$slug] = false;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /**

@@ -1239,6 +1239,9 @@ Constrain images and videos to the parent width and preserve their intrinsic asp
 .tr-root .tr-max-w-4xl{
   max-width: 56rem;
 }
+.tr-root .tr-max-w-\[11rem\]{
+  max-width: 11rem;
+}
 .tr-root .tr-max-w-\[260px\]{
   max-width: 260px;
 }

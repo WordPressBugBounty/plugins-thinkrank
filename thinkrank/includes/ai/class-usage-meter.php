@@ -43,6 +43,40 @@ final class Usage_Meter {
     private static int $output = 0;
 
     /**
+     * Model the latest reply says served it, when the reply names one.
+     *
+     * @since 2.28.1
+     *
+     * @var string
+     */
+    private static string $model = '';
+
+    /**
+     * Charge the same replies reported, in USD (OpenRouter's `usage.cost`).
+     *
+     * @since 2.28.1
+     *
+     * @var float
+     */
+    private static float $cost = 0.0;
+
+    /**
+     * Replies counted since the last take(), and how many of them reported a charge.
+     *
+     * @since 2.28.1
+     *
+     * @var int
+     */
+    private static int $replies = 0;
+
+    /**
+     * @since 2.28.1
+     *
+     * @var int
+     */
+    private static int $costed_replies = 0;
+
+    /**
      * Count one provider reply.
      *
      * OpenAI and OpenAI-compatible servers send `usage.total_tokens` and
@@ -55,6 +89,10 @@ final class Usage_Meter {
      * @return void
      */
     public static function add(array $reply): void {
+        if (isset($reply['model']) && is_string($reply['model']) && '' !== trim($reply['model'])) {
+            self::$model = trim($reply['model']);
+        }
+
         $usage = isset($reply['usage']) && is_array($reply['usage']) ? $reply['usage'] : null;
 
         if (null !== $usage && isset($usage['input_tokens'], $usage['output_tokens'])) {
@@ -76,6 +114,15 @@ final class Usage_Meter {
 
         self::$total  += $total;
         self::$output += $output;
+        self::$replies++;
+
+        // OpenRouter reports what it charged for the request, in credits
+        // (USD). That figure is what the user paid, a known zero included,
+        // where a price table can only estimate (#1946).
+        if (null !== $usage && isset($usage['cost']) && is_numeric($usage['cost']) && (float) $usage['cost'] >= 0) {
+            self::$cost += (float) $usage['cost'];
+            self::$costed_replies++;
+        }
     }
 
     /**
@@ -93,13 +140,66 @@ final class Usage_Meter {
         $total  = self::$total;
         $output = self::$output;
 
-        self::$total  = 0;
-        self::$output = 0;
+        self::$total          = 0;
+        self::$output         = 0;
+        self::$model          = '';
+        self::$cost           = 0.0;
+        self::$replies        = 0;
+        self::$costed_replies = 0;
 
         if ($tokens_used <= 0 || $total !== $tokens_used) {
             return null;
         }
 
         return $output;
+    }
+
+    /**
+     * Tokens of the replies read since the last take().
+     *
+     * What a generation that fails after its replies came back has used, so
+     * it can still be recorded (#1944).
+     *
+     * @since 2.28.1
+     *
+     * @return int
+     */
+    public static function pending(): int {
+        return self::$total;
+    }
+
+    /**
+     * Model the replies read since the last take() say served them.
+     *
+     * A router such as OpenRouter Auto picks the model per request and names
+     * it in the reply's `model` field; the configured ID is only the router.
+     * Read before take(), which clears it.
+     *
+     * @since 2.28.1
+     *
+     * @return string Model ID, or '' when no reply named one.
+     */
+    public static function served_model(): string {
+        return self::$model;
+    }
+
+    /**
+     * What the provider charged for the replies read since the last take().
+     *
+     * Known only when every one of those replies reported a charge; a retry
+     * whose first reply reported none leaves the row to the price table. Read
+     * before take(), which clears it, and keep it only when take() returned a
+     * count, so the charge belongs to the row being written.
+     *
+     * @since 2.28.1
+     *
+     * @return float|null Charge in USD, or null when it is not known.
+     */
+    public static function reported_cost(): ?float {
+        if (0 === self::$replies || self::$costed_replies !== self::$replies) {
+            return null;
+        }
+
+        return self::$cost;
     }
 }

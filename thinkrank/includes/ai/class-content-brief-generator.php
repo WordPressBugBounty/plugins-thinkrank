@@ -316,7 +316,8 @@ class Content_Brief_Generator {
             return $ai_response['model'];
         }
 
-        // Gemini doesn't include model in response, fallback to client model
+        // Gemini's reply has no `model` key; the caller falls back to the
+        // model the client was built with.
         return null;
     }
 
@@ -460,21 +461,26 @@ class Content_Brief_Generator {
             // it is still logged with the usage; then the generation fails.
             $json_data = $this->parse_json_response($ai_text);
 
+            // The model the request ran on: the one the reply names, else the
+            // one the client was built with. Gemini's reply has no `model` key
+            // (#1940), so without the fallback its usage row carried no model
+            // and Usages priced it at the provider default, while the brief
+            // itself named the selected model. One value now feeds both.
+            $actual_model = $this->extract_model_from_response($ai_response) ?: $this->get_current_model();
+
             if (null === $json_data) {
-                $this->log_ai_usage(get_current_user_id(), 'Content Brief', $tokens_used, null, $ai_text, $this->extract_model_from_response($ai_response));
+                // Labelled as failed, so it is not counted as a brief (#1944).
+                $this->log_ai_usage(get_current_user_id(), 'Content Brief (failed)', $tokens_used, null, $ai_text, $actual_model, true);
 
                 throw new \Exception('The AI returned a brief that could not be read as JSON, so nothing was saved. Please try again.');
             }
 
             $brief_data = $this->structure_json_data($json_data, $params);
 
-            // Extract actual model from response before using it
-            $actual_model = $this->extract_model_from_response($ai_response);
-
-            // Add generation metadata (use actual model from response if available)
+            // Add generation metadata (the same model the usage row records)
             $brief_data['generation_meta'] = [
                 'provider' => $this->get_current_provider(),
-                'model' => $actual_model ?: $this->get_current_model(),
+                'model' => $actual_model,
                 'generated_at' => current_time('mysql'),
                 'version' => '1.0'
             ];
@@ -495,6 +501,16 @@ class Content_Brief_Generator {
             return $brief_data;
 
         } catch (\Exception $e) {
+            // A truncated, declined or unreadable answer was still billed.
+            // Record it, or its tokens wait in the meter for the next row of
+            // this PHP request and cost that row its output split (#1944).
+            $pending = Usage_Meter::pending();
+            if ($pending > 0) {
+                // Same model rule as a brief that worked (#1940).
+                $failed_model = (isset($ai_response) && is_array($ai_response) ? $this->extract_model_from_response($ai_response) : null) ?: $this->get_current_model();
+                $this->log_ai_usage(get_current_user_id(), 'Content Brief (failed)', $pending, null, null, $failed_model, true);
+            }
+
             // Provide more specific error messages
             $error_message = $e->getMessage();
 
@@ -2023,9 +2039,10 @@ class Content_Brief_Generator {
      * @param int|null $post_id Related post/brief ID
      * @param string|null $raw_response Raw AI response for debugging
      * @param string|null $actual_model Actual model used (from response)
+     * @param bool        $failed       The generation failed after the provider answered (#1944).
      * @return int Usage record ID
      */
-    private function log_ai_usage(int $user_id, string $action, int $tokens_used, ?int $post_id = null, ?string $raw_response = null, ?string $actual_model = null): int {
+    private function log_ai_usage(int $user_id, string $action, int $tokens_used, ?int $post_id = null, ?string $raw_response = null, ?string $actual_model = null, bool $failed = false): int {
         global $wpdb;
 
         $table_name = $wpdb->prefix . 'thinkrank_ai_usage';
@@ -2038,9 +2055,17 @@ class Content_Brief_Generator {
             $metadata['actual_model'] = $actual_model;
         }
         // Lets Usages price output at the output rate instead of guessing a split.
+        $reported_cost = Usage_Meter::reported_cost();
         $output_tokens = Usage_Meter::take($tokens_used);
         if (null !== $output_tokens) {
             $metadata['output_tokens'] = $output_tokens;
+            // What the provider charged, when it says (#1946).
+            if (null !== $reported_cost) {
+                $metadata['reported_cost'] = $reported_cost;
+            }
+        }
+        if ($failed) {
+            $metadata['failed'] = true;
         }
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- AI usage logging requires direct database access

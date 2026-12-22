@@ -193,8 +193,24 @@ export const pinnedCount = (entity) => {
 	// include_*/exclude_* flags, every row always has a concrete value, and
 	// counting it would mark most of the matrix as pinned and make the badge
 	// useless. Decided explicitly rather than left to the undercount.
-	return features + (entity.robots_meta_enabled ? 1 : 0);
+	// A post type archive noindexed on its own is a deviation too (#1910), and
+	// Reset to inherit clears it.
+	return (
+		features +
+		(entity.robots_meta_enabled ? 1 : 0) +
+		(entity.has_archive && entity.archive_noindex ? 1 : 0)
+	);
 };
+
+/**
+ * Whether a post type's archive resolves to noindex: on its own (#1910), or
+ * because the whole type is noindexed, which reaches the archive too.
+ *
+ * @param {Object} entity Entity row.
+ * @return {boolean} True when the archive's robots tag says noindex.
+ */
+export const isArchiveNoindexed = (entity) =>
+	!!entity.archive_noindex || isNoindexed(entity);
 
 /**
  * A cell the entity does not expose (schema on a search page, say).
@@ -370,6 +386,13 @@ const ContentTypeMatrix = () => {
 		);
 	};
 
+	const setArchiveNoindex = (entity, noindex) =>
+		persist(
+			entity.key,
+			{ archive_noindex: noindex },
+			{ archive_noindex: noindex }
+		);
+
 	const setSitemap = (entity, include) =>
 		persist(
 			entity.key,
@@ -387,10 +410,12 @@ const ContentTypeMatrix = () => {
 		// The robots pin has to go too, or the button's label promises something
 		// the payload does not deliver: the row stays off the site-wide robots
 		// settings and still reports as pinned (#838).
+		const archive = entity.has_archive ? { archive_noindex: false } : {};
+
 		return persist(
 			entity.key,
-			{ values: inherited, robots_meta_enabled: false },
-			{ ...inherited, robots_meta_enabled: false }
+			{ values: inherited, robots_meta_enabled: false, ...archive },
+			{ ...inherited, robots_meta_enabled: false, ...archive }
 		);
 	};
 
@@ -738,6 +763,61 @@ const ContentTypeMatrix = () => {
 													) : (
 														<NotApplicable />
 													)}
+													{/* The archive alone, while
+													    the items keep the row's
+													    robots (#1910). A row
+													    that is noindexed already
+													    reaches its archive, so
+													    the switch shows on and
+													    is locked, as the Sitemap
+													    switch is. */}
+													{entity.supports_robots &&
+														entity.has_archive && (
+															<div className="tr-mt-2">
+																<Toggle
+																	id={`archive-noindex-${entity.key}`}
+																	label={__(
+																		'No-index archive',
+																		'thinkrank'
+																	)}
+																	checked={isArchiveNoindexed(
+																		entity
+																	)}
+																	disabled={
+																		isSaving ||
+																		isNoindexed(
+																			entity
+																		)
+																	}
+																	onChange={(
+																		checked
+																	) =>
+																		setArchiveNoindex(
+																			entity,
+																			checked
+																		)
+																	}
+																/>
+															</div>
+														)}
+													{/* An archive served by a
+													    page (the WooCommerce
+													    Shop) takes that page's
+													    own robots. */}
+													{entity.supports_robots &&
+														!entity.has_archive &&
+														!!entity.archive_page && (
+															<p className="tr-mt-2 tr-mb-0 tr-max-w-[11rem] tr-text-xs tr-text-tertiary tr-leading-relaxed">
+																{sprintf(
+																	/* translators: %s: page title, e.g. Shop. */
+																	__(
+																		'The archive is the %s page. Set its robots on that page.',
+																		'thinkrank'
+																	),
+																	entity.archive_page
+																)}
+															</p>
+														)}
 												</td>
 												<td className="tr-px-2 tr-py-2.5">
 													{entity.supports_sitemap ? (

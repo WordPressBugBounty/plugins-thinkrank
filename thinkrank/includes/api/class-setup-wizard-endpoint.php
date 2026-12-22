@@ -100,7 +100,7 @@ class Setup_Wizard_Endpoint extends WP_REST_Controller {
      * Most migration notices stored with a wizard migration record. The
      * migrator raises one per kind, so this is a ceiling, not a cut.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @var int
      */
     const LEFT_BEHIND_NOTICES_MAX = 20;
@@ -386,7 +386,7 @@ class Setup_Wizard_Endpoint extends WP_REST_Controller {
     /**
      * The migration notices of a `left_behind` payload, as plain text.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @param mixed $raw The `notices` value.
      * @return array<int, array{key: string, message: string}>
      */

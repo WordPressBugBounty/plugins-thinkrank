@@ -401,6 +401,7 @@ class Manager {
             return $metadata;
 
         } catch (\Exception $e) {
+            $this->log_failed_usage('SEO Metadata');
             throw $e;
         }
     }
@@ -495,7 +496,7 @@ class Manager {
             $language
         );
 
-        $generated = $this->request_title($prompt);
+        $generated = $this->request_title($prompt, 'SEO Title Improvement');
         $title = $generated['title'];
         $total_tokens = $generated['tokens'];
         $ai_text = $generated['ai_text'];
@@ -505,7 +506,7 @@ class Manager {
         // first pass; retry once before giving up so the "Apply" action reliably
         // produces a title.
         if ($title === '') {
-            $retry = $this->request_title($prompt);
+            $retry = $this->request_title($prompt, 'SEO Title Improvement');
             $total_tokens += $retry['tokens'];
             if ($retry['ai_text'] !== '') {
                 $ai_text = $retry['ai_text'];
@@ -521,7 +522,7 @@ class Manager {
         // instruction. If the retry also fails we keep the best title we have.
         if ($needs_sentiment && !$this->title_contains_word($title, $sentiment_words)) {
             $retry_prompt = $prompt . "\n\nIMPORTANT: Your previous attempt was rejected because the title did not contain a required word. The new title MUST include at least one of these exact words verbatim: " . implode(', ', $sentiment_words) . '.';
-            $retry = $this->request_title($retry_prompt);
+            $retry = $this->request_title($retry_prompt, 'SEO Title Improvement');
             $total_tokens += $retry['tokens'];
             if ($retry['ai_text'] !== '') {
                 $ai_text = $retry['ai_text'];
@@ -545,6 +546,7 @@ class Manager {
                     mb_substr($ai_text, 0, 500)
                 ));
             }
+            $this->log_failed_usage('SEO Title Improvement', $ai_text);
             throw new \Exception('The AI did not return a usable title. Please try again.');
         }
 
@@ -597,21 +599,25 @@ class Manager {
             (string) ($options['language'] ?? '')
         );
 
-        $completion = $this->request_completion($prompt, 4096);
-        $variants   = self::parse_title_variants($completion['ai_text']);
+        $completion   = $this->request_completion($prompt, 4096, [], 'Title Experiment Variants');
+        $variants     = self::parse_title_variants($completion['ai_text']);
+        $total_tokens = (int) $completion['tokens'];
 
         if ([] === $variants) {
             // One retry, as the other generators do: a reasoning model can
-            // spend the first budget thinking and truncate the JSON.
-            $completion = $this->request_completion($prompt, 4096);
-            $variants   = self::parse_title_variants($completion['ai_text']);
+            // spend the first budget thinking and truncate the JSON. Both
+            // attempts are billed, so both go into the one row (#1941).
+            $completion    = $this->request_completion($prompt, 4096, [], 'Title Experiment Variants');
+            $variants      = self::parse_title_variants($completion['ai_text']);
+            $total_tokens += (int) $completion['tokens'];
         }
 
         if ([] === $variants) {
+            $this->log_failed_usage('Title Experiment Variants', $completion['ai_text']);
             throw new \Exception('The AI did not return usable titles. Please try again.');
         }
 
-        $this->log_ai_usage(get_current_user_id(), 'Title Experiment Variants', (int) $completion['tokens'], $this->client->get_model(), $completion['ai_text']);
+        $this->log_ai_usage(get_current_user_id(), 'Title Experiment Variants', $total_tokens, $this->client->get_model(), $completion['ai_text']);
 
         return array_slice($variants, 0, $count);
     }
@@ -659,12 +665,13 @@ class Manager {
      * title text across provider response shapes, and clamp it to 60 characters.
      *
      * @param string $prompt The prompt to send.
+     * @param string $action Usage Breakdown label a declined request is recorded under.
      * @return array{title:string,ai_text:string,tokens:int}
      */
-    private function request_title(string $prompt): array {
+    private function request_title(string $prompt, string $action = ''): array {
         // Larger budget so reasoning models (e.g. gpt-5-nano) don't spend the
         // whole allowance "thinking" and truncate the JSON before the title.
-        $completion = $this->request_completion($prompt, 4096);
+        $completion = $this->request_completion($prompt, 4096, [], $action);
         $title = $this->extract_json_field($completion['ai_text'], 'title');
 
         // Safety net: enforce the 60-character maximum even if the model overruns.
@@ -767,7 +774,7 @@ class Manager {
         // Larger budget so reasoning models don't truncate the JSON before the
         // description (which surfaced as "could not produce a 120-160 character
         // meta description" on gpt-5-nano).
-        $completion = $this->request_completion($prompt, 4096);
+        $completion = $this->request_completion($prompt, 4096, [], 'SEO Meta Description');
         $description = $this->extract_json_field($completion['ai_text'], 'description');
         $total_tokens = $completion['tokens'];
         $ai_text = $completion['ai_text'];
@@ -780,7 +787,7 @@ class Manager {
                 $extra .= " and MUST contain the exact phrase \"{$target_keyword}\"";
             }
             $extra .= '. Count the characters before answering.';
-            $retry = $this->request_completion($prompt . $extra, 4096);
+            $retry = $this->request_completion($prompt . $extra, 4096, [], 'SEO Meta Description');
             $retry_desc = $this->extract_json_field($retry['ai_text'], 'description');
             $total_tokens += $retry['tokens'];
             if ($retry['ai_text'] !== '') {
@@ -803,6 +810,7 @@ class Manager {
         $description = $this->clamp_meta_description($description);
 
         if ($description === '' || mb_strlen($description) < 120) {
+            $this->log_failed_usage('SEO Meta Description', $ai_text);
             throw new \Exception('The AI could not produce a 120-160 character meta description. Please try again.');
         }
 
@@ -868,7 +876,7 @@ class Manager {
         $tokens_used = 0;
         $ai_text = '';
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $completion = $this->request_completion($prompt, 4096);
+            $completion = $this->request_completion($prompt, 4096, [], 'SEO Suggestion Explanation');
             $tokens_used += (int) $completion['tokens'];
             $ai_text = $completion['ai_text'];
             $candidate = $this->extract_json_field($completion['ai_text'], 'explanation');
@@ -879,6 +887,7 @@ class Manager {
         }
 
         if ($explanation === '') {
+            $this->log_failed_usage('SEO Suggestion Explanation', $ai_text);
             throw new \Exception('The AI did not return an explanation. Please try again.');
         }
 
@@ -928,7 +937,7 @@ class Manager {
         $tokens_used = 0;
         $ai_text = '';
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $completion = $this->request_completion($prompt, 4096);
+            $completion = $this->request_completion($prompt, 4096, [], 'SEO Dofollow Link');
             $tokens_used += (int) $completion['tokens'];
             $ai_text = $completion['ai_text'];
             $candidate = $this->extract_json_object($completion['ai_text']);
@@ -947,6 +956,7 @@ class Manager {
         $link_host = $url !== '' ? wp_parse_url($url, PHP_URL_HOST) : '';
         $is_external = $url !== '' && preg_match('#^https?://#i', $url) && $link_host && strcasecmp($link_host, (string) $site_host) !== 0;
         if (!$is_external) {
+            $this->log_failed_usage('SEO Dofollow Link', $ai_text);
             throw new \Exception('The AI did not return a valid external source. Please try again.');
         }
         if ($anchor === '') {
@@ -1047,7 +1057,7 @@ class Manager {
         $tokens_used = 0;
         $ai_text = '';
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $completion = $this->request_completion($prompt, 4096);
+            $completion = $this->request_completion($prompt, 4096, [], 'SEO Keyword Paragraph');
             $tokens_used += (int) $completion['tokens'];
             $ai_text = $completion['ai_text'];
             $candidate = $this->extract_json_field($completion['ai_text'], 'paragraph');
@@ -1057,6 +1067,7 @@ class Manager {
             }
         }
         if ($paragraph === '') {
+            $this->log_failed_usage('SEO Keyword Paragraph', $ai_text);
             throw new \Exception('The AI did not return a usable paragraph. Please try again.');
         }
 
@@ -1213,7 +1224,7 @@ class Manager {
     public function complete_text(string $prompt, string $action, int $max_tokens = 4096): array {
         $this->ensure_ready_for_ai();
 
-        $completion = $this->request_completion($prompt, $max_tokens);
+        $completion = $this->request_completion($prompt, $max_tokens, [], $action);
 
         $actual_model = $this->client ? $this->client->get_model() : null;
         $this->log_ai_usage(get_current_user_id(), $action, (int) $completion['tokens'], $actual_model, $completion['ai_text']);
@@ -1224,26 +1235,48 @@ class Manager {
         ];
     }
 
-    private function request_completion(string $prompt, int $max_tokens = 2048, array $options = []): array {
+    /**
+     * Send one completion and read its text, tokens and stop reason.
+     *
+     * @param string $prompt     Prompt to send.
+     * @param int    $max_tokens Output ceiling.
+     * @param array  $options    Extra client options.
+     * @param string $action     Usage Breakdown label the tokens of a request
+     *                           that throws are recorded under; '' records
+     *                           nothing.
+     * @return array{ai_text:string,tokens:int,finish_reason:string,reasoning_tokens:int}
+     * @throws \Exception On a refusal, policy block or provider error.
+     */
+    private function request_completion(string $prompt, int $max_tokens = 2048, array $options = [], string $action = ''): array {
         // "Thinking" providers (e.g. Gemini 2.5) spend output tokens on reasoning
         // before emitting text, so the cap must cover both the reasoning and the
         // visible JSON. Longer outputs (paragraphs) need a bigger budget. It's
         // only a ceiling — short replies cost no more.
         // Extra options (e.g. reasoning_effort) pass through; every client
         // cherry-picks the keys it understands and ignores the rest.
-        $response = $this->client->generate_completion($prompt, array_merge($options, [
-            'max_tokens' => $max_tokens,
-            'temperature' => 0.4,
-        ]));
+        try {
+            $response = $this->client->generate_completion($prompt, array_merge($options, [
+                'max_tokens' => $max_tokens,
+                'temperature' => 0.4,
+            ]));
 
-        // Fail fast on a genuine refusal/policy block instead of retrying the
-        // same prompt (every caller retries on an empty result) and burning
-        // more tokens on a request the model has already declined. Truncation
-        // (finish_reason length/max_tokens) is deliberately NOT treated as a
-        // hard failure here — callers' existing empty-result retries already
-        // recover from that, and a retry can succeed where the first attempt
-        // spent its budget on hidden reasoning.
-        $this->guard_against_refusal($response);
+            // Fail fast on a genuine refusal/policy block instead of retrying the
+            // same prompt (every caller retries on an empty result) and burning
+            // more tokens on a request the model has already declined. Truncation
+            // (finish_reason length/max_tokens) is deliberately NOT treated as a
+            // hard failure here — callers' existing empty-result retries already
+            // recover from that, and a retry can succeed where the first attempt
+            // spent its budget on hidden reasoning.
+            $this->guard_against_refusal($response);
+        } catch (\Exception $e) {
+            // A declined request is billed too, and an earlier attempt of
+            // the same generation may already sit in the meter (#1944), also
+            // when this one never got an answer (a 5xx, the daily limit).
+            if ('' !== $action) {
+                $this->log_failed_usage($action);
+            }
+            throw $e;
+        }
 
         $ai_text = '';
         if (isset($response['choices'][0]['message']['content'])) {
@@ -1258,9 +1291,7 @@ class Manager {
             $ai_text = $response['content'];
         }
 
-        $tokens = $response['usage']['total_tokens']
-            ?? $response['usage']['output_tokens']
-            ?? ($response['usageMetadata']['totalTokenCount'] ?? 0);
+        $tokens = self::reply_tokens($response);
 
         // Diagnostics for callers that must explain an empty answer: why
         // generation stopped, and how much of the
@@ -1279,6 +1310,34 @@ class Manager {
             'finish_reason'    => $finish_reason,
             'reasoning_tokens' => $reasoning_tokens,
         ];
+    }
+
+    /**
+     * Tokens a provider reply reports, input and output together.
+     *
+     * OpenAI, OpenRouter and compatible servers send `usage.total_tokens`.
+     * Anthropic sends no total, only `usage.input_tokens` and
+     * `usage.output_tokens`, and reading the output alone recorded a Claude
+     * request at a fraction of what it used (#1939). Gemini sends
+     * `usageMetadata.totalTokenCount`.
+     *
+     * @since 2.28.1
+     *
+     * @param array $response Decoded provider reply.
+     * @return int Tokens used, or 0 when the reply reports none.
+     */
+    public static function reply_tokens(array $response): int {
+        $usage = is_array($response['usage'] ?? null) ? $response['usage'] : [];
+
+        if (isset($usage['total_tokens'])) {
+            return (int) $usage['total_tokens'];
+        }
+
+        if (isset($usage['input_tokens']) || isset($usage['output_tokens'])) {
+            return (int) ($usage['input_tokens'] ?? 0) + (int) ($usage['output_tokens'] ?? 0);
+        }
+
+        return (int) ($response['usageMetadata']['totalTokenCount'] ?? 0);
     }
 
     /**
@@ -1402,6 +1461,7 @@ class Manager {
             return $analysis;
 
         } catch (\Exception $e) {
+            $this->log_failed_usage('Content Analysis');
             throw $e;
         }
     }
@@ -1488,11 +1548,16 @@ class Manager {
         }
 
         // Perform AI optimization
-        $optimization_results = $client->optimize_site_identity($site_data, $options);
+        try {
+            $optimization_results = $client->optimize_site_identity($site_data, $options);
 
-        // Validate that we got meaningful results
-        if (empty($optimization_results) || empty($optimization_results['optimized_data'])) {
-            throw new \Exception('AI optimization returned empty results. Please try again.');
+            // Validate that we got meaningful results
+            if (empty($optimization_results) || empty($optimization_results['optimized_data'])) {
+                throw new \Exception('AI optimization returned empty results. Please try again.');
+            }
+        } catch (\Exception $e) {
+            $this->log_failed_usage('Site Identity Optimization');
+            throw $e;
         }
 
         // Add metadata
@@ -1566,11 +1631,16 @@ class Manager {
         }
 
         // Perform AI optimization
-        $optimization_results = $client->optimize_llms_txt($website_data, $options);
+        try {
+            $optimization_results = $client->optimize_llms_txt($website_data, $options);
 
-        // Validate that we got meaningful results
-        if (empty($optimization_results) || empty($optimization_results['optimized_data'])) {
-            throw new \Exception('AI optimization returned empty results. Please try again.');
+            // Validate that we got meaningful results
+            if (empty($optimization_results) || empty($optimization_results['optimized_data'])) {
+                throw new \Exception('AI optimization returned empty results. Please try again.');
+            }
+        } catch (\Exception $e) {
+            $this->log_failed_usage('LLMs.txt Optimization');
+            throw $e;
         }
 
         // Add metadata
@@ -1722,6 +1792,53 @@ class Manager {
     }
 
     /**
+     * Record what a generation used when it fails after the provider answered.
+     *
+     * A reply that could not be used (truncated, unreadable, rejected) was
+     * still billed, and its tokens stayed in the Usage_Meter, where the next
+     * successful row in the same PHP request found a total that did not
+     * match and lost its output split (#1944). The tokens go into their own
+     * row, labelled as failed, and the meter starts the next row from zero.
+     *
+     * @since 2.28.1
+     *
+     * @param string      $action       Usage Breakdown label of the generation.
+     * @param string|null $raw_response The unusable answer, when one was read.
+     * @return void
+     */
+    private function log_failed_usage(string $action, ?string $raw_response = null): void {
+        $tokens = Usage_Meter::pending();
+
+        if ($tokens <= 0) {
+            Usage_Meter::take(0);
+            return;
+        }
+
+        self::record_usage(
+            get_current_user_id(),
+            self::failed_action($action),
+            $tokens,
+            (string) $this->settings->get('ai_provider', Settings::AI_PROVIDER_NONE),
+            $this->client ? $this->client->get_model() : null,
+            '' !== (string) $raw_response ? $raw_response : null,
+            true
+        );
+    }
+
+    /**
+     * Usage Breakdown label of a generation that failed.
+     *
+     * @since 2.28.1
+     *
+     * @param string $action Label of the generation.
+     * @return string
+     */
+    public static function failed_action(string $action): string {
+        // Stored, like every other label, in English.
+        return $action . ' (failed)';
+    }
+
+    /**
      * Write one row to the AI usage table, which the Usages page totals.
      *
      * The one writer for every AI request outside the Content Brief, so a
@@ -1736,22 +1853,42 @@ class Manager {
      * @param string      $provider     Provider slug.
      * @param string|null $actual_model Model the request used.
      * @param string|null $raw_response Raw AI response for debugging.
+     * @param bool        $failed       The generation failed after the provider answered.
      * @return void
      */
-    public static function record_usage(int $user_id, string $action, int $tokens_used, string $provider, ?string $actual_model = null, ?string $raw_response = null): void {
+    public static function record_usage(int $user_id, string $action, int $tokens_used, string $provider, ?string $actual_model = null, ?string $raw_response = null, bool $failed = false): void {
         global $wpdb;
 
         $table_name = $wpdb->prefix . 'thinkrank_ai_usage';
 
         // Prepare metadata with actual model information and raw response
+        // OpenRouter's routers (openrouter/auto, openrouter/free) pick the
+        // model per request and the reply names the one that served it. The
+        // configured router ID says nothing about what ran or what it cost,
+        // so record the served model when there is one (#1945).
+        $served_model = Usage_Meter::served_model();
+        if (self::is_router_model($provider, (string) $actual_model) && '' !== $served_model) {
+            $actual_model = $served_model;
+        }
+
         $metadata = [];
         if ($actual_model) {
             $metadata['actual_model'] = $actual_model;
         }
         // Lets Usages price output at the output rate instead of guessing a split.
+        $reported_cost = Usage_Meter::reported_cost();
         $output_tokens = Usage_Meter::take($tokens_used);
         if (null !== $output_tokens) {
             $metadata['output_tokens'] = $output_tokens;
+            // What the provider charged, when it says (#1946).
+            if (null !== $reported_cost) {
+                $metadata['reported_cost'] = $reported_cost;
+            }
+        }
+        if ($failed) {
+            // Tokens a generation used without producing anything. Counted in
+            // tokens and cost, left out of actions and time saved (#1944).
+            $metadata['failed'] = true;
         }
         if ($raw_response) {
             $metadata['raw_response'] = $raw_response;
@@ -1782,6 +1919,19 @@ class Manager {
          * @param int $user_id User the usage was recorded against.
          */
         do_action('thinkrank_ai_usage_logged', $user_id);
+    }
+
+    /**
+     * Whether a configured model ID is a router that picks the model per request.
+     *
+     * @since 2.28.1
+     *
+     * @param string $provider Provider slug.
+     * @param string $model    Configured model ID.
+     * @return bool
+     */
+    private static function is_router_model(string $provider, string $model): bool {
+        return 'openrouter' === $provider && 0 === strpos($model, 'openrouter/');
     }
 
     /**
@@ -1844,11 +1994,16 @@ class Manager {
         }
 
         // Perform AI optimization
-        $optimization_results = $client->optimize_homepage_meta($content_data, $options);
+        try {
+            $optimization_results = $client->optimize_homepage_meta($content_data, $options);
 
-        // Validate that we got meaningful results
-        if (empty($optimization_results) || empty($optimization_results['optimized_data'])) {
-            throw new \Exception('AI optimization returned empty results. Please try again.');
+            // Validate that we got meaningful results
+            if (empty($optimization_results) || empty($optimization_results['optimized_data'])) {
+                throw new \Exception('AI optimization returned empty results. Please try again.');
+            }
+        } catch (\Exception $e) {
+            $this->log_failed_usage('Homepage Meta Optimization');
+            throw $e;
         }
 
         // Add metadata
@@ -1922,11 +2077,16 @@ class Manager {
         }
 
         // Perform AI optimization
-        $optimization_results = $client->optimize_homepage_hero($hero_data, $options);
+        try {
+            $optimization_results = $client->optimize_homepage_hero($hero_data, $options);
 
-        // Validate that we got meaningful results
-        if (empty($optimization_results) || empty($optimization_results['optimized_data'])) {
-            throw new \Exception('AI optimization returned empty results. Please try again.');
+            // Validate that we got meaningful results
+            if (empty($optimization_results) || empty($optimization_results['optimized_data'])) {
+                throw new \Exception('AI optimization returned empty results. Please try again.');
+            }
+        } catch (\Exception $e) {
+            $this->log_failed_usage('Homepage Hero Optimization');
+            throw $e;
         }
 
         // Add metadata

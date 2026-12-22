@@ -36,7 +36,9 @@ const MetadataGeneratorTab = () => {
 				<SerpPreview
 					title={generatedMetadata?.title || ''}
 					description={generatedMetadata?.description || ''}
-					url={window.location.origin}
+					url={
+						window.thinkrankAdmin?.siteUrl || window.location.origin
+					}
 				/>
 				{generatedMetadata && (
 					<MetadataPreview

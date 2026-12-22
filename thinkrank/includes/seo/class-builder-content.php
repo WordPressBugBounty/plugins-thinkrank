@@ -936,6 +936,7 @@ class Builder_Content {
         }
 
         $fields = self::acf_fields_bricks_prints($fields, $post_id);
+        $fields = self::acf_fields_without_paired_alt($fields, $post_id);
 
         $parts = self::acf_text_parts($fields, 0);
 
@@ -977,6 +978,68 @@ class Builder_Content {
     }
 
     /**
+     * The ACF fields left once the Text fields Image SEO prints as alt text are taken out.
+     *
+     * With an Image SEO pair, a Text field's value is printed as the alt text
+     * of the image its paired Image field holds, and the analysis already
+     * reads it there (with_paired_acf_alt() in the score calculator). The
+     * pass below appended it as a body paragraph as well, so the alt text
+     * added words and keyword occurrences no visitor reads (#1912).
+     *
+     * A field is taken out only when the pair is in use on this post: alt
+     * attributes are on, the pair's Image field holds an attachment, and the
+     * text is what Image SEO would print as that image's alt. Otherwise the
+     * field is ordinary copy and is kept.
+     *
+     * @since 2.28.1
+     *
+     * @param array<string,mixed> $fields  ACF field objects.
+     * @param int                 $post_id Post being analyzed.
+     * @return array<string,mixed> The fields to read.
+     */
+    private static function acf_fields_without_paired_alt(array $fields, int $post_id): array {
+        if ([] === $fields
+            || !class_exists(Image_SEO_Manager::class)
+            || !class_exists(Acf_Image_Alt::class)
+            || !class_exists(Alt_Text_Quality::class)
+        ) {
+            return $fields;
+        }
+
+        $settings = (new Image_SEO_Manager())->get_settings('site');
+        $pairs    = $settings[Acf_Image_Alt::SETTING] ?? [];
+
+        if (empty($settings['add_missing_alt']) || !is_array($pairs) || [] === $pairs) {
+            return $fields;
+        }
+
+        // The alt texts Image SEO prints on this post, as paired_acf_alt() decides.
+        $alts = array_filter(
+            Acf_Image_Alt::alt_map($post_id, $pairs),
+            static function ($alt): bool {
+                return Alt_Text_Quality::is_descriptive((string) $alt);
+            }
+        );
+
+        if ([] === $alts) {
+            return $fields;
+        }
+
+        $text_keys = array_column(Acf_Image_Alt::normalize_pairs($pairs), 'text_field');
+
+        foreach ($fields as $name => $field) {
+            if (is_array($field)
+                && in_array((string) ($field['key'] ?? ''), $text_keys, true)
+                && in_array(Acf_Image_Alt::text_from_value($field['value'] ?? null), $alts, true)
+            ) {
+                unset($fields[$name]);
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
      * Bricks elements whose output cannot be read from their settings.
      *
      * A Code element runs PHP, a Shortcode element runs any shortcode and a
@@ -999,10 +1062,12 @@ class Builder_Content {
      *
      * Only narrowed when the answer is knowable. A post Bricks does not
      * render, a tree with an element whose output cannot be read from its
-     * settings, or an `{echo:...}` tag keeps every field, which is today's
-     * behaviour. A field is kept when its name or key appears anywhere in the
-     * tree, so a name that also happens to be a setting value errs toward
-     * reading the field, never toward dropping copy that is printed.
+     * settings, or an `{echo:...}` or `{do_action:...}` tag keeps every
+     * field, which is today's behaviour. Bricks' `{cf_<meta key>}` tag prints
+     * a field as well as `{acf_<name>}` does (#1911). A field is kept when
+     * its name or key appears anywhere in the tree, so a name that also
+     * happens to be a setting value errs toward reading the field, never
+     * toward dropping copy that is printed.
      *
      * @since 2.28.0
      *
@@ -1025,7 +1090,12 @@ class Builder_Content {
 
         $encoded = wp_json_encode($tree);
 
-        if (!is_string($encoded) || false !== stripos($encoded, '{echo:')) {
+        // `{echo:...}` and `{do_action:...}` both run PHP whose output can
+        // be any field, without naming it in the tree.
+        if (!is_string($encoded)
+            || false !== stripos($encoded, '{echo:')
+            || false !== stripos($encoded, '{do_action:')
+        ) {
             return $fields;
         }
 
@@ -1039,11 +1109,13 @@ class Builder_Content {
             foreach (['name', 'key'] as $id) {
                 $value = isset($field[$id]) ? (string) $field[$id] : '';
 
-                // A name or key, optionally behind Bricks' `acf_` tag prefix,
-                // not run into a longer word. `_` may follow, which is how a
-                // group or repeater's sub field tags extend the parent name.
+                // A name or key, optionally behind Bricks' `acf_` tag prefix
+                // or the `cf_` prefix of its custom field tag (`{cf_intro}`
+                // reads the same value from post meta), not run into a longer
+                // word. `_` may follow, which is how a group or repeater's sub
+                // field tags extend the parent name.
                 if ('' !== $value
-                    && 1 === preg_match('/(?<![a-z0-9_])(?:acf_)?' . preg_quote($value, '/') . '(?![a-z0-9])/i', $encoded)
+                    && 1 === preg_match('/(?<![a-z0-9_])(?:acf_|cf_)?' . preg_quote($value, '/') . '(?![a-z0-9])/i', $encoded)
                 ) {
                     $printed[$key] = $field;
                     break;
@@ -1791,6 +1863,9 @@ class Builder_Content {
      * resolves to nothing is dropped so the attachment's own alt still
      * applies, as it did before.
      *
+     * An Image inside a query loop is left alone: Bricks resolves it once per
+     * looped item, never against the page (#1908).
+     *
      * @since 2.28.0
      *
      * @param array $tree    Bricks content area.
@@ -1798,8 +1873,11 @@ class Builder_Content {
      * @return array Tree with each Image's bindings resolved where Bricks can.
      */
     private static function with_bricks_dynamic_images(array $tree, int $post_id): array {
+        $looped = self::bricks_looped_elements($tree);
+
         foreach ($tree as $index => $element) {
-            if (!is_array($element)
+            if (isset($looped[$index])
+                || !is_array($element)
                 || self::BRICKS_IMAGE_ELEMENT !== ($element['name'] ?? null)
                 || !isset($element['settings'])
                 || !is_array($element['settings'])
@@ -1882,6 +1960,9 @@ class Builder_Content {
      * heading where the page shows a real one, and a page of nothing but
      * bound headings had no headings at all (#1870).
      *
+     * A Heading inside a query loop is left alone: Bricks resolves it once per
+     * looped item, never against the page (#1908).
+     *
      * @since 2.28.0
      *
      * @param array $tree    Bricks content area.
@@ -1889,8 +1970,11 @@ class Builder_Content {
      * @return array Tree with each Heading's text resolved where Bricks can.
      */
     private static function with_bricks_dynamic_headings(array $tree, int $post_id): array {
+        $looped = self::bricks_looped_elements($tree);
+
         foreach ($tree as $index => $element) {
-            if (!is_array($element)
+            if (isset($looped[$index])
+                || !is_array($element)
                 || self::BRICKS_HEADING_ELEMENT !== ($element['name'] ?? null)
                 || !isset($element['settings']['text'])
                 || !is_string($element['settings']['text'])
@@ -1902,6 +1986,66 @@ class Builder_Content {
         }
 
         return $tree;
+    }
+
+    /**
+     * Positions of the Bricks elements a query loop repeats.
+     *
+     * An element with `hasLoop` set renders once per item of its query, and
+     * so does everything inside it, each copy against that item rather than
+     * the page. Resolving a loop card's `{post_title}` or `{featured_image}`
+     * for the analyzed post therefore added a heading and an image no visitor
+     * sees (#1908). Those elements keep their tags, which
+     * strip_bricks_dynamic_tags() removes as it did before 2.28.0, while their
+     * static text still counts.
+     *
+     * The tree is flat and in render order, so a parent is always met before
+     * its children. A component's root shares its id with the component and
+     * has no parent of its own: it sits wherever the instance naming it sits,
+     * so it takes that instance's answer.
+     *
+     * @since 2.28.1
+     *
+     * @param array $tree Bricks content area, in render order.
+     * @return array<int|string,true> Tree positions inside a query loop.
+     */
+    private static function bricks_looped_elements(array $tree): array {
+        $looped    = [];
+        $by_id     = [];
+        $instances = [];
+
+        foreach ($tree as $index => $element) {
+            if (!is_array($element)) {
+                continue;
+            }
+
+            $id     = isset($element['id']) && is_scalar($element['id']) ? (string) $element['id'] : '';
+            $parent = isset($element['parent']) && is_scalar($element['parent']) ? (string) $element['parent'] : '';
+
+            if ('' !== $parent && '0' !== $parent && isset($by_id[$parent])) {
+                $inside = $by_id[$parent];
+            } else {
+                $inside = '' !== $id && !empty($instances[$id]);
+            }
+
+            if (!$inside && isset($element['settings']) && is_array($element['settings'])) {
+                $inside = !empty($element['settings']['hasLoop']);
+            }
+
+            if ('' !== $id) {
+                $by_id[$id] = $inside;
+            }
+
+            if (!empty($element['cid']) && is_string($element['cid'])) {
+                $instances[$element['cid']] = $inside;
+            }
+
+            if ($inside) {
+                $looped[$index] = true;
+            }
+        }
+
+        return $looped;
     }
 
     /**

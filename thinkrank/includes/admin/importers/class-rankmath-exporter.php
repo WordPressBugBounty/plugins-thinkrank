@@ -2139,7 +2139,7 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
      * Post types and taxonomies this site registers that ThinkRank's sitemap
      * would emit and Rank Math holds no sitemap switch for.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      *
      * @param array $sitemap  rank-math-options-sitemap.
      * @param array $built_in ['post_type' => slugs, 'taxonomy' => slugs] mapped elsewhere.
@@ -2258,14 +2258,15 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
     /**
      * Per-taxonomy title and description templates (`tax_{taxonomy}_title`,
      * `tax_{taxonomy}_description`), in the shape migrate_archive_templates()
-     * consumes (#1425), plus `noindex` when the taxonomy's own robots
-     * (`tax_{taxonomy}_custom_robots` on) say noindex, for
-     * migrate_archive_noindex() (#1872).
+     * consumes (#1425), plus `noindex` / `nofollow` when the taxonomy's own
+     * robots (`tax_{taxonomy}_custom_robots` on) say so, for
+     * migrate_archive_noindex() (#1872, #1914).
      *
      * @since 2.28.0 Carries the taxonomy's noindex.
+     * @since 2.28.1 Carries the taxonomy's nofollow.
      *
      * @param array $titles Rank Math titles option
-     * @return array taxonomy => {title_template?, description_template?, noindex?}
+     * @return array taxonomy => {title_template?, description_template?, noindex?, nofollow?}
      */
     private function extract_rm_taxonomy_settings(array $titles): array {
         $settings = [];
@@ -2274,9 +2275,13 @@ class Rankmath_Exporter extends Abstract_Plugin_Exporter {
             $entry = $this->rm_archive_templates($titles, "tax_{$taxonomy}", self::RM_TERM_TOKENS);
             // Rank Math reads the taxonomy's robots only with its custom
             // robots switched on, for a term without robots of its own.
-            if (($titles["tax_{$taxonomy}_custom_robots"] ?? 'off') === 'on'
-                && in_array('noindex', Safe_Unserializer::to_array($titles["tax_{$taxonomy}_robots"] ?? []), true)) {
-                $entry['noindex'] = true;
+            if (($titles["tax_{$taxonomy}_custom_robots"] ?? 'off') === 'on') {
+                $robots = Safe_Unserializer::to_array($titles["tax_{$taxonomy}_robots"] ?? []);
+                foreach (['noindex', 'nofollow'] as $flag) {
+                    if (in_array($flag, $robots, true)) {
+                        $entry[$flag] = true;
+                    }
+                }
             }
             if (!empty($entry)) {
                 $settings[$taxonomy] = $entry;

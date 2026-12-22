@@ -1091,7 +1091,9 @@ class Manager {
             'gemini_model' => $settings_instance->get('gemini_model', \ThinkRank\Core\Settings::DEFAULT_GEMINI_MODEL),
             'openrouter_api_key' => $settings_instance->get('openrouter_api_key', ''),
             'openrouter_model' => $settings_instance->get('openrouter_model', \ThinkRank\Core\Settings::DEFAULT_OPENROUTER_MODEL),
-            'ai_vision_model' => (string) $settings_instance->get('ai_vision_model', ''),
+            // Same remap as openai_model, so the field names the model image
+            // requests go to rather than a shut-down GPT-5 id (#1913).
+            'ai_vision_model' => \ThinkRank\AI\OpenAI_Client::normalize_model((string) $settings_instance->get('ai_vision_model', '')),
             'openai_compatible_base_url' => $settings_instance->get('openai_compatible_base_url', ''),
             'openai_compatible_api_key' => $settings_instance->get('openai_compatible_api_key', ''),
             'openai_compatible_model' => $settings_instance->get('openai_compatible_model', ''),

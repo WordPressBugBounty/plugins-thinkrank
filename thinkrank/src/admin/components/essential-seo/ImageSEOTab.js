@@ -106,6 +106,9 @@ const ImageSEOTab = () => {
 	// %separator% is deliberately absent: the backend does not substitute it,
 	// it SPLITS on it (see getExamplePreview below).
 	const mockData = {
+		// The backend resolves both names to the Site Identity Site Name, and
+		// the unsupported-token strip below would drop a missing one (#1916).
+		'%site_title%': 'ThinkRank',
 		'%sitename%': 'ThinkRank',
 		'%title%': 'Advanced Image SEO',
 		// The backend turns - and _ into spaces, so preview the normalised form.

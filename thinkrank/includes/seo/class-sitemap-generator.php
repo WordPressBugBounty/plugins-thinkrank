@@ -217,7 +217,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
      * is stored on the post, so the posts already checked cost nothing then.
      * The same span Pro's video sitemap keeps an incomplete build for (#1848).
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @var int
      */
     private const PARTIAL_CACHE_TTL = 5 * MINUTE_IN_SECONDS;
@@ -227,7 +227,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
      * build that ran out of time, so a site whose builds never finish does
      * not rebuild forever.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @var string
      */
     private const PARTIAL_REBUILDS_TRANSIENT = 'thinkrank_sitemap_partial_rebuilds';
@@ -236,7 +236,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
      * How many follow-up rebuilds an incomplete static build may queue in a
      * row before it is left to the next content change.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @var int
      */
     private const MAX_PARTIAL_REBUILDS = 10;
@@ -667,6 +667,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
      * the array_merge() the robots tag does.
      *
      * @since 2.14.1
+     * @since 2.28.1 Reads a post type row's archive-only noindex.
      *
      * @param mixed $value Option value.
      * @return array<string, bool|null>
@@ -692,6 +693,12 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
             $decisions[(string) $key] = !empty($row['robots_meta_enabled']) && is_array($robots) && array_key_exists('noindex', $robots)
                 ? !empty($robots['noindex'])
                 : null;
+
+            // A post type's archive-only noindex drops its archive entry
+            // (#1910).
+            if (!empty($row[Content_Type_Settings::ARCHIVE_NOINDEX])) {
+                $decisions[(string) $key . ':archive'] = true;
+            }
         }
 
         ksort($decisions);
@@ -4285,7 +4292,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
      * answer measured and keeps the full span. Only those stored after it ran
      * out can be missing an image, and only they are kept briefly (#1848).
      *
-     * @since 2.26.2
+     * @since 2.28.0
      *
      * @return int Seconds.
      */
@@ -4296,7 +4303,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
     /**
      * Whether this request ran out of time to check what a visitor is served.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      *
      * @return bool
      */
@@ -4314,7 +4321,7 @@ class Sitemap_Generator extends Abstract_SEO_Manager {
      * Bounded, so a site whose builds never finish in time does not rebuild
      * forever; a build that finishes in time resets the count (#1848).
      *
-     * @since 2.26.2
+     * @since 2.28.0
      *
      * @return void
      */

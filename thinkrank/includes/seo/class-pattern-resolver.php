@@ -580,7 +580,7 @@ class Pattern_Resolver {
      * get_price() reads `_price`, which WooCommerce derives from the regular
      * and sale prices, so all three back %price%.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      */
     private const PRODUCT_META_TOKENS = [
         '_price'         => ['%price%'],
@@ -694,7 +694,7 @@ class Pattern_Resolver {
      * that token is in the product's own title or description, or in its
      * post type's pattern.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      *
      * @param int    $post_id Post ID.
      * @param string $key     Meta key.

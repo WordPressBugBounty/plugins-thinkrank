@@ -41,7 +41,10 @@ const decodeHtml = (str) => {
 	return ta.value;
 };
 
-const getEditUrl = (id) => `/wp-admin/post.php?post=${id}&action=edit`;
+// Relative to the admin page this renders on, so the links keep the install's
+// directory: `/wp-admin/` is another site's admin on a subdirectory install
+// (#1957).
+const getEditUrl = (id) => `post.php?post=${id}&action=edit`;
 
 const SCORE_TONES = {
 	good: {
@@ -387,7 +390,7 @@ const RecentPostsHealth = () => {
 					</p>
 				</div>
 				<a
-					href="/wp-admin/edit.php"
+					href="edit.php"
 					style={{
 						fontSize: '12.5px',
 						fontWeight: 600,

@@ -608,7 +608,9 @@ const SiteIdentityTab = ({ activeSubSection = 'basic-info' }) => {
 								.replace(' ‹ ', ' - ')
 								.split(' - ')[0] ||
 							'Your Website',
-						site_url: window.location.origin,
+						site_url:
+							window.thinkrankAdmin?.siteUrl ||
+							window.location.origin,
 						business_type: settings.business_type || 'website',
 						site_description: settings.site_description || '',
 					},

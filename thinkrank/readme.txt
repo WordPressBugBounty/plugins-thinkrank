@@ -4,7 +4,7 @@ Tags: seo, ai seo, schema, xml sitemap, google search console
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.28.0
+Stable tag: 2.28.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,20 @@ The assets are built from `src/` with `@wordpress/scripts` (webpack), which writ
 
 == Changelog ==
 
+= 2.28.1 =
+Release Date: 2026-12-22
+
+- Improved: Content Type Matrix can keep a post type's archive page out of search on its own
+- Improved: Usages says when a cost is partial or unknown, and uses the charge OpenRouter reports
+- Fixed: Usages counts failed and retried AI requests, with corrected GPT-4.1 and Sonnet 5 rates
+- Fixed: AI request retries now count against your daily AI limit
+- Fixed: AIOSEO migration keeps the site-wide noindex and custom types left out of the sitemap
+- Fixed: Migrations keep taxonomy nofollow, archive noindex and Squirrly's shared robots settings
+- Fixed: Sitemap links, schema and previews use the right address on a subdirectory install
+- Fixed: Generated robots.txt no longer blocks WooCommerce pages that are already noindex
+- Fixed: Content analysis no longer counts Bricks query loop items or paired ACF alt text
+- Fixed: Minor Image SEO, Orphan Pages, Robots.txt and Time Saved issues
+
 = 2.28.0 =
 Release Date: 2026-12-20
 
@@ -335,26 +349,12 @@ Release Date: 2026-12-06
 - Fixed: Old category URLs redirect again after Rank Math or Slim SEO is deactivated
 - Fixed: The Organization description in schema follows the language with WPML and Polylang
 
-= 2.25.1 =
-Release Date: 2026-12-02
-
-- Improved: Compatible with WordPress 7.2 and PHP 8.6, with no deprecation notices in the log
-- Fixed: Squirrly SEO migration imports the right row per post, with clean titles and descriptions
-- Fixed: Migration lists the values it kept over the source plugin's and rows it could not read
-- Fixed: Organization Type now reaches the Organization schema your site publishes
-- Fixed: Changing the primary keyword in Bulk Snippets no longer removes the other focus keywords
-- Fixed: Old product and category URLs no longer redirect form posts or page builder editors
-- Fixed: Bricks no longer hides Structure items marked hidden, and its FAQs count in the Site Audit
-- Fixed: XML Sitemap shows Update pending after a save, and a filename change keeps every row
-- Fixed: Robots.txt no longer reads Out of sync when another plugin adds lines to it
-- Fixed: Content Type Matrix and Bulk Snippets show the no-index setting a page really inherits
-
 [See changelog for all versions](https://thinkrank.ai/changelog/).
 
 == Upgrade Notice ==
 
+= 2.28.1 =
+Usages now counts failed and retried AI requests and says when a cost is partial. Lets you noindex a post type's archive on its own, and fixes AIOSEO and Squirrly migrations and subdirectory installs. Recommended for all sites.
+
 = 2.28.0 =
 Adds custom post type archive pages to the XML sitemap and alt text from paired ACF fields. A saved OpenAI GPT-5 model, which OpenAI has shut down, now switches to GPT-6. Fixes gaps in SEOPress, Rank Math and Yoast migrations. Recommended for all sites.
-
-= 2.27.0 =
-Adds a Social Title Template for share cards, a switch for the local sitemap, and meta descriptions past 160 characters. Fixes breadcrumbs showing as a numbered list. If you use ThinkRank Pro, update it to 2.14.0 as well. Recommended for all sites.

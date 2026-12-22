@@ -48,6 +48,7 @@ import {
 	validateAllSitemaps,
 	pingSearchEngines,
 	styledViewUrl,
+	sitemapPublicUrl,
 } from './api';
 import useAutosaveSettings from '../../../../hooks/useAutosaveSettings';
 import AdvancedOnly from '../../../common/AdvancedOnly';
@@ -645,8 +646,9 @@ const SitemapGeneration = () => {
 		);
 	}
 
-	const siteUrl = window.location.origin;
-	const homeUrl = window.thinkrankAdmin?.siteUrl || siteUrl;
+	// The home URL, not the origin: on a subdirectory install the sitemaps
+	// live below the install's directory (#1943).
+	const homeUrl = window.thinkrankAdmin?.siteUrl || window.location.origin;
 	const ctx = getApiContext();
 
 	// Stored as "1" / "" by the settings endpoint.
@@ -658,9 +660,12 @@ const SitemapGeneration = () => {
 	const typedPattern = settings.custom_url_pattern ?? '';
 	const urlPattern = effectiveUrlPattern(typedPattern);
 	const patternMissingType = urlPatternMissingType(typedPattern);
-	const mainSitemapUrl = usesIndex
-		? `${siteUrl}/sitemap_index.xml`
-		: `${siteUrl}${childSitemaps[0]?.url || '/sitemap.xml'}`;
+	const mainSitemapUrl = sitemapPublicUrl(
+		usesIndex
+			? '/sitemap_index.xml'
+			: childSitemaps[0]?.url || '/sitemap.xml',
+		homeUrl
+	);
 
 	/**
 	 * One row's state, from the same predicates the rest of the screen uses.
@@ -1049,7 +1054,10 @@ const SitemapGeneration = () => {
 																	data-sitemap-open={
 																		sitemap.url
 																	}
-																	href={`${siteUrl}${sitemap.url}`}
+																	href={sitemapPublicUrl(
+																		sitemap.url,
+																		homeUrl
+																	)}
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	title={__(
@@ -1753,10 +1761,9 @@ const SitemapGeneration = () => {
 											}
 											showLogo={!!settings.styling_logo}
 											logoUrl={settings.styling_logo_url}
-											host={siteUrl.replace(
-												/^https?:\/\//,
-												''
-											)}
+											host={homeUrl
+												.replace(/^https?:\/\//, '')
+												.replace(/\/+$/, '')}
 										/>
 									</div>
 								)}

@@ -2380,7 +2380,7 @@ class Snapshot_Migrator {
             $global_seo = get_option('thinkrank_global_seo_settings', []);
             if (empty($global_seo['separator'])) {
                 $global_seo['separator'] = $data['separator'];
-                update_option('thinkrank_global_seo_settings', $global_seo);
+                $this->save_global_seo($global_seo);
                 $processed++;
             }
         }
@@ -2444,6 +2444,11 @@ class Snapshot_Migrator {
             }
         }
 
+        // Site-wide robots directives everything inherits (#1958).
+        if ($this->migrate_global_robots($data)) {
+            $processed++;
+        }
+
         // Twitter card default.
         if ($this->migrate_twitter_card($data)) {
             $processed++;
@@ -2490,7 +2495,8 @@ class Snapshot_Migrator {
             }
         }
 
-        // Per-taxonomy and blog-index noindex, into the Content Type Matrix.
+        // Per-taxonomy, blog-index and post type archive noindex, into the
+        // Content Type Matrix.
         if ($this->migrate_archive_noindex($extended)) {
             $processed++;
         }
@@ -4427,7 +4433,7 @@ class Snapshot_Migrator {
             'code_injection'               => __('Header, body and footer code', 'thinkrank'),
             'redirect_settings'            => __('Redirect behaviour settings', 'thinkrank'),
             'taxonomy_settings'            => __('Taxonomy templates and images', 'thinkrank'),
-            'post_type_archive_settings'   => __('Post type archive templates and images', 'thinkrank'),
+            'post_type_archive_settings'   => __('Post type archive templates, images and noindex', 'thinkrank'),
             'no_category_base'             => __('Removing /category/ from category URLs', 'thinkrank'),
             'webmaster_tools'              => __('Webmaster tools verification codes', 'thinkrank'),
             'access_control'               => __('Role access settings', 'thinkrank'),
@@ -4441,7 +4447,7 @@ class Snapshot_Migrator {
             'secondary_post_schemas'       => __('Extra schemas on a post (ThinkRank keeps one per post)', 'thinkrank'),
             'post_type_default_schema'     => __('Default schema types per post type', 'thinkrank'),
             // SureRank (#1051).
-            'taxonomy_robots'              => __('Nofollow and noarchive rules for taxonomies', 'thinkrank'),
+            'taxonomy_robots'              => __('Noarchive rules for taxonomies', 'thinkrank'),
             'archive_description_template' => __('Description template for term and author archives', 'thinkrank'),
             'date_archive_redirect'        => __('Date archives redirected to the homepage', 'thinkrank'),
             'homepage_social'              => __('Homepage social titles, descriptions and images', 'thinkrank'),
@@ -4464,7 +4470,7 @@ class Snapshot_Migrator {
      * migrate_archive_noindex() consumes are removed.
      *
      * `taxonomy_settings` and `post_type_archive_settings` carry a `noindex`
-     * and converted `title_template` / `description_template` per context
+     * (taxonomies also a `nofollow`) and converted `title_template` / `description_template` per context
      * that are applied, beside images and source-syntax templates that are
      * not. `post_type_default_schema` keeps only the defaults ThinkRank does
      * not already emit (post_type_default_schema_left_behind()). Any other
@@ -4488,11 +4494,17 @@ class Snapshot_Migrator {
                 continue;
             }
             // migrate_archive_templates() applies the templates of every
-            // context; only the blog index has an archive entity to receive a
-            // noindex.
+            // context. A noindex lands on the blog index, or on the archive
+            // of a post type that has one (#1910); one for a type that is
+            // not registered here, or has no archive, stays listed.
             $handled = ['title_template' => true, 'description_template' => true];
-            if ($key === 'taxonomy_settings' || (string) $context === 'post') {
+            if ($key === 'taxonomy_settings' || (string) $context === 'post'
+                || (class_exists('ThinkRank\\SEO\\Content_Type_Settings') && \ThinkRank\SEO\Content_Type_Settings::post_type_has_archive((string) $context))) {
                 $handled['noindex'] = true;
+            }
+            if ($key === 'taxonomy_settings') {
+                $handled['nofollow'] = true;
+                $handled['index'] = true;
             }
             $rest = array_diff_key($settings, $handled);
             if (!empty($rest)) {
@@ -4504,15 +4516,29 @@ class Snapshot_Migrator {
     }
 
     /**
-     * Apply per-taxonomy and blog-index noindex through the Content Type
-     * Matrix (`taxonomy:<slug>` / `archive:blog`), the entities the front end
-     * reads robots directives for on those archives.
+     * Apply per-taxonomy noindex / nofollow and blog-index noindex through
+     * the Content Type Matrix (`taxonomy:<slug>` / `archive:blog`), the
+     * entities the front end reads robots directives for on those archives,
+     * and a post type archive's noindex as its row's archive-only noindex
+     * (#1910).
      *
-     * Reads `extended.taxonomy_settings[<taxonomy>].noindex` (every exporter's
-     * shape) and `extended.post_type_archive_settings.post.noindex`.
-     * An entity whose robots were already customised in ThinkRank is left
-     * alone, and a source that did NOT noindex an archive writes nothing —
-     * "indexed" is the default and restating it would pin the entity.
+     * Reads `extended.taxonomy_settings[<taxonomy>].noindex` and `.nofollow`
+     * (every exporter's shape) and
+     * `extended.post_type_archive_settings[<type>].noindex` (`post` is the
+     * blog index). A taxonomy row is written when either flag is set, with
+     * both from the source, as migrate_post_type_settings() does for a post
+     * type (#1914). An entity whose robots were already customised in
+     * ThinkRank is left alone, and a source that set neither writes nothing —
+     * index, follow is the default and restating it would pin the entity. A
+     * post type archive is never noindexed through the type's own robots:
+     * those reach every item too.
+     *
+     * `taxonomy_settings[<taxonomy>].index` is a taxonomy the source indexes
+     * on its own rule while noindexing the rest of the site (#1958): that one
+     * is pinned to index.
+     *
+     * @since 2.28.1 Carries a taxonomy's nofollow and a post type archive's
+     *               noindex.
      *
      * @param array $extended Canonical settings `extended` payload
      * @return bool True if any entity was written
@@ -4523,31 +4549,56 @@ class Snapshot_Migrator {
         }
 
         // Only public taxonomies are matrix entities (Content_Type_Settings::get_entities()).
+        // Entity key => {noindex, nofollow}. `index: true` is a taxonomy the
+        // source kept indexed under a site-wide noindex (#1958); without its
+        // own row it would inherit that noindex here.
         $entities = [];
         $taxonomies = is_array($extended['taxonomy_settings'] ?? null) ? $extended['taxonomy_settings'] : [];
         foreach ($taxonomies as $taxonomy => $settings) {
-            if (!is_array($settings) || empty($settings['noindex']) || !taxonomy_exists((string) $taxonomy)) {
+            if (!is_array($settings) || (empty($settings['noindex']) && empty($settings['nofollow']) && empty($settings['index']))
+                || !taxonomy_exists((string) $taxonomy)) {
                 continue;
             }
             $object = get_taxonomy((string) $taxonomy);
             if (is_object($object) && !empty($object->public)) {
-                $entities[] = \ThinkRank\SEO\Content_Type_Settings::PREFIX_TAXONOMY . $taxonomy;
+                $entities[\ThinkRank\SEO\Content_Type_Settings::PREFIX_TAXONOMY . $taxonomy] = [
+                    'noindex'  => !empty($settings['noindex']),
+                    'nofollow' => !empty($settings['nofollow']),
+                ];
             }
         }
         $archives = is_array($extended['post_type_archive_settings'] ?? null) ? $extended['post_type_archive_settings'] : [];
         if (!empty($archives['post']['noindex'])) {
-            $entities[] = \ThinkRank\SEO\Content_Type_Settings::ENTITY_BLOG_INDEX;
+            $entities[\ThinkRank\SEO\Content_Type_Settings::ENTITY_BLOG_INDEX] = ['noindex' => true, 'nofollow' => false];
         }
 
         $written = false;
-        foreach ($entities as $entity_key) {
+        foreach ($archives as $post_type => $settings) {
+            $post_type = (string) $post_type;
+            if ($post_type === 'post' || !is_array($settings) || empty($settings['noindex'])
+                || !\ThinkRank\SEO\Content_Type_Settings::post_type_has_archive($post_type)) {
+                continue;
+            }
+            $existing = \ThinkRank\SEO\Content_Type_Settings::get_entity_settings($post_type);
+            if (array_key_exists(\ThinkRank\SEO\Content_Type_Settings::ARCHIVE_NOINDEX, $existing)) {
+                continue;
+            }
+            if (\ThinkRank\SEO\Content_Type_Settings::update_entity_settings($post_type, [
+                \ThinkRank\SEO\Content_Type_Settings::ARCHIVE_NOINDEX => true,
+            ])) {
+                $written = true;
+            }
+        }
+
+        foreach ($entities as $entity_key => $flags) {
             $existing = \ThinkRank\SEO\Content_Type_Settings::get_entity_settings($entity_key);
             if (!empty($existing['robots_meta_enabled'])) {
                 continue;
             }
             $robots = \ThinkRank\SEO\Content_Type_Settings::default_robots_meta($entity_key);
-            $robots['index'] = false;
-            $robots['noindex'] = true;
+            $robots['index'] = !$flags['noindex'];
+            $robots['noindex'] = $flags['noindex'];
+            $robots['nofollow'] = $flags['nofollow'];
             if (\ThinkRank\SEO\Content_Type_Settings::update_entity_settings($entity_key, [
                 'robots_meta_enabled' => true,
                 'robots_meta'         => $robots,
@@ -4557,6 +4608,93 @@ class Snapshot_Migrator {
         }
 
         return $written;
+    }
+
+    /**
+     * Apply the source's site-wide robots directives to ThinkRank's Global
+     * Robots Meta settings (#1958).
+     *
+     * Reads `data.global_robots`, a list of active directives
+     * (`noindex`, `nofollow`, `noarchive`, `noimageindex`, `nosnippet`). A
+     * directive the destination already sets is left alone, and nothing is
+     * ever switched off.
+     *
+     * A site-wide noindex would also reach the homepage, which AIOSEO never
+     * noindexes. So when this run adds the noindex, the homepage is pinned
+     * to index: the static front page through its own robots override, or
+     * the "Blog posts index" row when the latest posts are the front page.
+     * Neither is touched if it already carries its own robots.
+     *
+     * @since 2.28.1
+     *
+     * @param array $data Canonical settings `data` payload
+     * @return bool True if anything was written
+     */
+    private function migrate_global_robots(array $data): bool {
+        $directives = is_array($data['global_robots'] ?? null) ? $data['global_robots'] : [];
+        $directives = array_values(array_intersect(self::ROBOTS_FIELDS, $directives));
+        if (empty($directives)) {
+            return false;
+        }
+
+        $robot_meta = get_option('thinkrank_global_robot_meta_settings', []);
+        $robot_meta = is_array($robot_meta) ? $robot_meta : [];
+
+        $added = [];
+        foreach ($directives as $flag) {
+            if (empty($robot_meta[$flag])) {
+                $robot_meta[$flag] = true;
+                $added[] = $flag;
+            }
+        }
+        if (empty($added)) {
+            return false;
+        }
+        if (in_array('noindex', $added, true)) {
+            $robot_meta['index'] = false;
+        }
+
+        update_option('thinkrank_global_robot_meta_settings', $robot_meta);
+
+        if (in_array('noindex', $added, true)) {
+            $this->keep_homepage_indexed();
+        }
+
+        return true;
+    }
+
+    /**
+     * Pin the homepage to index after a site-wide noindex was imported.
+     *
+     * @since 2.28.1
+     *
+     * @return void
+     */
+    private function keep_homepage_indexed(): void {
+        $front_page = (int) get_option('page_on_front', 0);
+
+        if ('page' === get_option('show_on_front') && $front_page > 0) {
+            $existing = get_post_meta($front_page, '_thinkrank_robots_meta', true);
+            if (is_string($existing) && $existing !== '') {
+                return;
+            }
+            update_post_meta($front_page, '_thinkrank_robots_meta', wp_slash(wp_json_encode(['index' => true, 'noindex' => false])));
+            update_post_meta($front_page, '_thinkrank_robots_meta_enabled', 1);
+            return;
+        }
+
+        if (!class_exists('ThinkRank\\SEO\\Content_Type_Settings')) {
+            return;
+        }
+        $entity_key = \ThinkRank\SEO\Content_Type_Settings::ENTITY_BLOG_INDEX;
+        $existing = \ThinkRank\SEO\Content_Type_Settings::get_entity_settings($entity_key);
+        if (!empty($existing['robots_meta_enabled'])) {
+            return;
+        }
+        \ThinkRank\SEO\Content_Type_Settings::update_entity_settings($entity_key, [
+            'robots_meta_enabled' => true,
+            'robots_meta'         => \ThinkRank\SEO\Content_Type_Settings::default_robots_meta($entity_key),
+        ]);
     }
 
     /**
@@ -5302,10 +5440,27 @@ class Snapshot_Migrator {
         }
 
         if ($updated) {
-            update_option('thinkrank_global_seo_settings', $global_seo);
+            $this->save_global_seo($global_seo);
         }
 
         return $updated;
+    }
+
+    /**
+     * Write the Global SEO option and drop Content_Type_Settings' copy of it.
+     *
+     * That class memoises the option and writes the whole array back, so a copy
+     * read earlier in the import (keep_homepage_indexed() reads one) would undo
+     * this write at the next update_entity_settings().
+     *
+     * @param array $global_seo Full option value.
+     */
+    private function save_global_seo(array $global_seo): void {
+        update_option('thinkrank_global_seo_settings', $global_seo);
+
+        if (class_exists('ThinkRank\\SEO\\Content_Type_Settings')) {
+            \ThinkRank\SEO\Content_Type_Settings::flush_cache();
+        }
     }
 
     /**
@@ -5369,7 +5524,7 @@ class Snapshot_Migrator {
         }
 
         if ($updated) {
-            update_option('thinkrank_global_seo_settings', $global_seo);
+            $this->save_global_seo($global_seo);
         }
 
         return $updated;

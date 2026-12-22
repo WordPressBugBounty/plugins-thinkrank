@@ -622,12 +622,6 @@ class OpenAI_Client {
      * @throws \Exception If request fails
      */
     private function make_request(string $endpoint, array $body = []): array {
-        // The user's daily ceiling and kill switch are enforced here, at the
-        // one place every outbound OpenAI call passes through, so no feature
-        // path can bypass them by forgetting to ask first (#448).
-        Spend_Guard::guard();
-        Spend_Guard::record();
-
         // Not string concatenation: a base URL may carry a query string (Azure
         // requires ?api-version=…), and the route has to land before it (#721).
         $url = Endpoint_URL_Validator::route($this->base_url, $endpoint);
@@ -759,6 +753,12 @@ class OpenAI_Client {
                 // that ignores the parameter answers exactly the same way, and
                 // the error below is then the honest one.
                 if (is_array($retry_data) && '' !== trim(Chat_Content::text($retry_data['choices'][0]['message']['content'] ?? null))) {
+                    // The empty first answer was billed too. Carry its usage
+                    // into the reply the caller logs, so the one usage row
+                    // holds both answers and the meter agrees with it (#1942).
+                    $retry_data = self::with_combined_usage($retry_data, $data);
+                    Usage_Meter::add($retry_data);
+
                     return $retry_data;
                 }
             }
@@ -785,6 +785,47 @@ class OpenAI_Client {
         Usage_Meter::add($data);
 
         return $data;
+    }
+
+    /**
+     * A reply whose usage also counts an earlier reply to the same request.
+     *
+     * Each top-level token count (prompt, completion, total) is added; a count
+     * only one reply reports is kept as it is. A reported charge (`cost`) is
+     * added too, and dropped when only one reply has it. A reply with no usage
+     * leaves the other's in place.
+     *
+     * @since 2.28.1
+     *
+     * @param array $reply   Reply the caller receives.
+     * @param array $earlier Earlier reply whose tokens were also billed.
+     * @return array The reply with the combined usage.
+     */
+    private static function with_combined_usage(array $reply, array $earlier): array {
+        $earlier_usage = is_array($earlier['usage'] ?? null) ? $earlier['usage'] : [];
+        if ([] === $earlier_usage) {
+            return $reply;
+        }
+
+        $usage = is_array($reply['usage'] ?? null) ? $reply['usage'] : [];
+        foreach ($earlier_usage as $key => $count) {
+            if ('cost' === $key || (!is_int($count) && !is_float($count))) {
+                continue;
+            }
+            $usage[$key] = (isset($usage[$key]) && is_numeric($usage[$key]) ? (int) $usage[$key] : 0) + (int) $count;
+        }
+
+        // A charge is a fraction of a dollar, so it is added as a float. When
+        // only one reply reports it, the sum is not known (#1946).
+        if (is_numeric($usage['cost'] ?? null) && is_numeric($earlier_usage['cost'] ?? null)) {
+            $usage['cost'] = (float) $usage['cost'] + (float) $earlier_usage['cost'];
+        } else {
+            unset($usage['cost']);
+        }
+
+        $reply['usage'] = $usage;
+
+        return $reply;
     }
 
     /**
@@ -870,6 +911,15 @@ class OpenAI_Client {
 
         $response = null;
         for ($attempt = 1; $attempt <= $max_attempts; $attempt++) {
+            // The user's daily ceiling and kill switch are enforced here, at
+            // the one place every outbound OpenAI call passes through, so no
+            // feature path can bypass them by forgetting to ask first (#448).
+            // A retry is a request too, so it is checked and counted again:
+            // counting once before the loop let a retry go out past the
+            // daily ceiling (#1938).
+            Spend_Guard::guard();
+            Spend_Guard::record();
+
             // Keep PHP alive for the whole blocking call (see method docblock).
             $this->raise_request_time_limit();
 

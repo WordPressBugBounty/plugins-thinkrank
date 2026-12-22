@@ -42,7 +42,7 @@ class Update_Content_Type_Matrix extends Ability_Base {
 	public function __construct() {
 		$this->id          = 'thinkrank/update-content-type-matrix';
 		$this->label       = __( 'Update ThinkRank Content Type Matrix', 'thinkrank' );
-		$this->description = __( 'Set SEO features for one discovered content type, each "inherit", "on" or "off", plus noindex and sitemap inclusion, and for a taxonomy its default title and meta description templates. For an exactly restorable robots change, send robots_state and expected_robots_state from a fresh get-content-type-matrix read, with no other change fields. This preserves inactive directives and can restore inherited mode. Omitted keys in robots_state remove those stored keys; null read state is not editable through this contract.', 'thinkrank' );
+		$this->description = __( 'Set SEO features for one discovered content type, each "inherit", "on" or "off", plus noindex and sitemap inclusion, for a post type with an archive its archive-only noindex, and for a taxonomy its default title and meta description templates. For an exactly restorable robots change, send robots_state and expected_robots_state from a fresh get-content-type-matrix read, with no other change fields. This preserves inactive directives and can restore inherited mode. Omitted keys in robots_state remove those stored keys; null read state is not editable through this contract.', 'thinkrank' );
 	}
 
 	/**
@@ -83,6 +83,10 @@ class Update_Content_Type_Matrix extends Ability_Base {
 		$properties['noindex']         = [
 			'type'        => 'boolean',
 			'description' => __( 'Whether this entity is noindexed. Search results and the 404 page are noindexed by default.', 'thinkrank' ),
+		];
+		$properties['archive_noindex'] = [
+			'type'        => 'boolean',
+			'description' => __( 'Post types with an archive only (has_archive in get-content-type-matrix). Whether the post type archive is noindexed and left out of the sitemap while the items keep their own robots.', 'thinkrank' ),
 		];
 		$properties['sitemap_include'] = [
 			'type'        => 'boolean',
@@ -236,6 +240,24 @@ class Update_Content_Type_Matrix extends Ability_Base {
 			$settings[ $template_key ] = (string) $input[ $template_key ];
 		}
 
+		if ( array_key_exists( 'archive_noindex', $input ) ) {
+			// The endpoint stores it only on a post type with an archive of its
+			// own; accepting it elsewhere would report a success that stored nothing.
+			if ( empty( $descriptor['has_archive'] ) ) {
+				return new \WP_Error(
+					'thinkrank_archive_noindex_not_available',
+					sprintf(
+						/* translators: %s: entity key. */
+						__( '"%s" has no post type archive of its own, so archive_noindex cannot be set.', 'thinkrank' ),
+						$entity
+					),
+					[ 'status' => 400 ]
+				);
+			}
+
+			$settings['archive_noindex'] = (bool) $input['archive_noindex'];
+		}
+
 		if ( array_key_exists( 'sitemap_include', $input ) ) {
 			if ( empty( $descriptor['supports_sitemap'] ) ) {
 				return new \WP_Error(
@@ -255,7 +277,7 @@ class Update_Content_Type_Matrix extends Ability_Base {
 		if ( ! $settings ) {
 			return new \WP_Error(
 				'thinkrank_no_settings_provided',
-				__( 'Provide at least one feature, noindex, sitemap_include or template to change.', 'thinkrank' ),
+				__( 'Provide at least one feature, noindex, archive_noindex, sitemap_include or template to change.', 'thinkrank' ),
 				[ 'status' => 400 ]
 			);
 		}

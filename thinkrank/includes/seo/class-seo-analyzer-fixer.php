@@ -756,7 +756,7 @@ class SEO_Analyzer_Fixer {
     /**
      * The Image SEO manager the alt text fix runs.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @return Image_SEO_Manager
      */
     protected function image_seo_manager(): Image_SEO_Manager {
@@ -771,7 +771,7 @@ class SEO_Analyzer_Fixer {
      * a spent balance) only when the provider resets it, so running the fix
      * again sooner only spends another refused request (#1844).
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @param array<string, mixed> $rate_limited The batch's rate_limited report.
      * @param bool                 $some_filled  Whether the batch filled any image first.
      * @return string

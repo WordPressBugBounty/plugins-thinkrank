@@ -1103,8 +1103,10 @@ class SureRank_Exporter extends Abstract_Plugin_Exporter {
     }
 
     /**
-     * Taxonomies in the robots lists: noindex (applied through the Content
-     * Type Matrix) apart from nofollow / noarchive (preserved).
+     * Taxonomies in the robots lists: noindex and nofollow (applied through
+     * the Content Type Matrix) apart from noarchive (preserved).
+     *
+     * @since 2.28.1 nofollow is applied, not preserved (#1914).
      *
      * @param array $settings Merged settings
      * @return array{noindex: array, other: array}
@@ -1117,8 +1119,8 @@ class SureRank_Exporter extends Abstract_Plugin_Exporter {
                 if (!function_exists('taxonomy_exists') || !taxonomy_exists($slug)) {
                     continue;
                 }
-                if ($directive === 'noindex') {
-                    $noindex[$slug] = ['noindex' => true];
+                if ($directive === 'noindex' || $directive === 'nofollow') {
+                    $noindex[$slug][$directive] = true;
                 } else {
                     $other[$slug][] = $directive;
                 }

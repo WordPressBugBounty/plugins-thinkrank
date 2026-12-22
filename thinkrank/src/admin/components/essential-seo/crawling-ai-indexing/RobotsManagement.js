@@ -34,6 +34,63 @@ import logger from '../../../../shared/utils/logger';
 import notify from '../../../utils/notify';
 
 /**
+ * Why the rules on this screen do not reach crawlers on a subdirectory
+ * install (#1949).
+ *
+ * Crawlers only request robots.txt at the top of the origin, and WordPress
+ * serves none below it, so there is nothing to rewrite or re-sync here. The
+ * notice names the file crawlers do read, which another installation or the
+ * host controls.
+ *
+ * @param {Object} props
+ * @param {string} props.crawlerUrl The origin's robots.txt URL.
+ * @param {string} props.siteUrl    This install's home URL.
+ * @return {JSX.Element} Notice.
+ */
+function SubdirectoryRobotsNotice({ crawlerUrl, siteUrl }) {
+	return (
+		<div
+			role="alert"
+			className="tr-overflow-hidden tr-rounded-lg tr-border tr-border-warning/30 tr-bg-warning-bg"
+		>
+			<div className="tr-p-4">
+				<p className="tr-m-0 tr-text-sm tr-font-semibold tr-text-warning">
+					{__('Crawlers do not read this robots.txt', 'thinkrank')}
+				</p>
+				<p className="tr-m-0 tr-mt-1 tr-text-sm tr-text-warning/80">
+					{sprintf(
+						/* translators: 1: this site's home URL, 2: the domain's robots.txt URL. */
+						__(
+							'This site lives in a subdirectory (%1$s). Search engines only read robots.txt at the root of the domain, %2$s, and this site does not serve that file. The rules below are what ThinkRank would serve, not what crawlers receive.',
+							'thinkrank'
+						),
+						siteUrl,
+						crawlerUrl
+					)}
+				</p>
+			</div>
+			<div className="tr-flex tr-flex-wrap tr-items-center tr-justify-between tr-gap-3 tr-border-t tr-border-warning/20 tr-bg-white/60 tr-px-4 tr-py-3">
+				<p className="tr-m-0 tr-min-w-0 tr-flex-1 tr-text-xs tr-text-warning/80">
+					{__(
+						'To apply rules to this site, add them to the root robots.txt with this site’s path in front of each one. Whoever manages the root of the domain controls that file.',
+						'thinkrank'
+					)}
+				</p>
+				<a
+					href={crawlerUrl}
+					target="_blank"
+					rel="noopener noreferrer"
+					className="tr-inline-flex tr-h-8 tr-shrink-0 tr-items-center tr-gap-1 tr-rounded-md tr-border tr-border-primary tr-bg-white tr-px-3 tr-text-xs tr-font-medium tr-text-secondary tr-no-underline hover:tr-text-brand"
+				>
+					{__('Open the root robots.txt', 'thinkrank')}
+					<span aria-hidden="true">↗</span>
+				</a>
+			</div>
+		</div>
+	);
+}
+
+/**
  * Warning shown when what /robots.txt serves no longer matches the settings.
  *
  * Two causes, two fixes. A physical file that drifted is rewritten from the
@@ -951,6 +1008,19 @@ const RobotsManagement = ({ onNavigate }) => {
 	}
 
 	const siteUrl = window.thinkrankAdmin?.siteUrl || window.location.origin;
+	// Below the origin nothing this install serves is the crawler's
+	// robots.txt (#1949): Open shows the one crawlers actually read.
+	const notServed = effective?.out_of_sync_reason === 'subdirectory';
+	const robotsUrl =
+		notServed && effective?.crawler_url
+			? effective.crawler_url
+			: `${siteUrl}/robots.txt`;
+	let servedBadge = __('Out of sync', 'thinkrank');
+	if (effective?.in_sync) {
+		servedBadge = __('In sync', 'thinkrank');
+	} else if (notServed) {
+		servedBadge = __('Not served to crawlers', 'thinkrank');
+	}
 	// Relative on purpose: this screen is served from wp-admin/, so it resolves
 	// to the right place on a subdirectory install too.
 	const readingSettingsUrl = 'options-reading.php';
@@ -1053,10 +1123,17 @@ const RobotsManagement = ({ onNavigate }) => {
 							<Card padding={false}>
 								<SectionHeader
 									title={__('Currently Served', 'thinkrank')}
-									description={__(
-										'What crawlers receive when they request /robots.txt right now.',
-										'thinkrank'
-									)}
+									description={
+										notServed
+											? __(
+													'What this site would serve at /robots.txt. Crawlers do not request it here.',
+													'thinkrank'
+												)
+											: __(
+													'What crawlers receive when they request /robots.txt right now.',
+													'thinkrank'
+												)
+									}
 									trailing={
 										<div className="tr-flex tr-flex-wrap tr-items-center tr-justify-end tr-gap-2">
 											<Badge
@@ -1066,12 +1143,7 @@ const RobotsManagement = ({ onNavigate }) => {
 														: 'warning'
 												}
 											>
-												{effective.in_sync
-													? __('In sync', 'thinkrank')
-													: __(
-															'Out of sync',
-															'thinkrank'
-														)}
+												{servedBadge}
 											</Badge>
 											<Badge variant="info">
 												{describeSourceLabel(
@@ -1092,7 +1164,13 @@ const RobotsManagement = ({ onNavigate }) => {
 									    Either a physical file has drifted, or a
 									    site-wide crawl block is overriding the
 									    saved rules. */}
-									{!effective.in_sync && (
+									{notServed && (
+										<SubdirectoryRobotsNotice
+											crawlerUrl={robotsUrl}
+											siteUrl={siteUrl}
+										/>
+									)}
+									{!effective.in_sync && !notServed && (
 										<ServedOutOfSyncNotice
 											reason={
 												effective.out_of_sync_reason
@@ -1140,7 +1218,7 @@ const RobotsManagement = ({ onNavigate }) => {
 														)}
 													</Button>
 													<a
-														href={`${siteUrl}/robots.txt`}
+														href={robotsUrl}
 														target="_blank"
 														rel="noopener noreferrer"
 														className="tr-inline-flex tr-h-8 tr-items-center tr-gap-1 tr-rounded-md tr-border tr-border-primary tr-bg-white tr-px-3 tr-text-xs tr-font-medium tr-text-secondary tr-no-underline hover:tr-text-brand"
@@ -1764,7 +1842,7 @@ const RobotsManagement = ({ onNavigate }) => {
 										    an anchor styled like a secondary
 										    button. */}
 										<a
-											href={`${siteUrl}/robots.txt`}
+											href={robotsUrl}
 											target="_blank"
 											rel="noopener noreferrer"
 											className="tr-inline-flex tr-h-8 tr-items-center tr-gap-1 tr-rounded-md tr-border tr-border-primary tr-bg-white tr-px-3 tr-text-xs tr-font-medium tr-text-secondary tr-no-underline hover:tr-text-brand"

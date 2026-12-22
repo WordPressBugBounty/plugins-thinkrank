@@ -1696,6 +1696,13 @@ class SEO_Manager {
                 if (!empty($entity_settings['robots_meta_enabled']) && is_array($entity_settings['robots_meta'] ?? null)) {
                     $current_settings = array_merge($current_settings, $entity_settings['robots_meta']);
                 }
+
+                // A post type archive noindexed on its own, while the type's
+                // items stay indexable (#1910).
+                if (is_post_type_archive() && \ThinkRank\SEO\Content_Type_Settings::is_archive_noindexed($entity_key)) {
+                    $current_settings['noindex'] = true;
+                    $current_settings['index']   = false;
+                }
             }
         }
 

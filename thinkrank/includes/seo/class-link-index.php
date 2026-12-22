@@ -71,8 +71,11 @@ class Link_Index {
      * Bumping it retires every entry at once, which is the point: a change to
      * what counts as a link makes every stored edge suspect, and an entry from
      * an older format has to be rebuilt rather than trusted.
+     *
+     * 3: on a subdirectory install, a link outside the install's directory is
+     * no longer credited to a post (#1956).
      */
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     /**
      * Option holding the revision counter.
@@ -979,6 +982,10 @@ class Link_Index {
             return 0;
         }
 
+        if (!self::below_home_path((string) wp_parse_url($url, PHP_URL_PATH))) {
+            return 0;
+        }
+
         $post_id = (int) url_to_postid($url);
 
         // A product whose base the Permalinks switch removed is served by a
@@ -989,6 +996,32 @@ class Link_Index {
         }
 
         return $post_id;
+    }
+
+    /**
+     * Whether a same-host path lies inside the install's home directory.
+     *
+     * On a site at `/blog`, `/about/` is a different site on the same host.
+     * `url_to_postid()` only strips the home path when it is there, so it
+     * resolved `/about/` to this install's `/blog/about/` while the absolute
+     * form of the same link resolved to nothing (#1956). A root install has
+     * no directory to be outside of.
+     *
+     * @since 2.28.1
+     *
+     * @param string $path URL path.
+     * @return bool
+     */
+    private static function below_home_path(string $path): bool {
+        $home_path = rtrim(strtolower((string) wp_parse_url(home_url('/'), PHP_URL_PATH)), '/');
+
+        if ('' === $home_path) {
+            return true;
+        }
+
+        $path = strtolower('' === $path ? '/' : $path);
+
+        return $path === $home_path || 0 === strpos($path, $home_path . '/');
     }
 
     /**

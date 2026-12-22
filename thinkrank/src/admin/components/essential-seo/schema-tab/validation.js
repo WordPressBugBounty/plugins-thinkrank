@@ -278,10 +278,18 @@ export const formatBusinessHoursForContact = (businessHours) => {
  * @return {Object} Mapped data
  */
 export const mapSiteIdentityData = (siteIdentityData, syncType) => {
+	// Site Identity stores no URL of its own, so this is the site's home URL.
+	// Not the admin's origin: on a subdirectory install that is another site
+	// (#1947).
+	const homeUrl =
+		siteIdentityData.site_url ||
+		window.thinkrankAdmin?.siteUrl ||
+		window.location.origin;
+
 	const mappings = {
 		website: {
 			website_name: siteIdentityData.site_name || '',
-			website_url: siteIdentityData.site_url || window.location.origin,
+			website_url: homeUrl,
 			website_description:
 				siteIdentityData.site_description ||
 				siteIdentityData.default_meta_description ||
@@ -290,8 +298,7 @@ export const mapSiteIdentityData = (siteIdentityData, syncType) => {
 		},
 		organization: {
 			organization_name: siteIdentityData.site_name || '',
-			organization_url:
-				siteIdentityData.site_url || window.location.origin,
+			organization_url: homeUrl,
 			organization_description:
 				siteIdentityData.site_description ||
 				siteIdentityData.default_meta_description ||

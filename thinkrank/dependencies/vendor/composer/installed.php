@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
         'name' => 'thinkrank/mcp-runtime',
-        'pretty_version' => 'v2.28.0',
-        'version' => '2.28.0.0',
-        'reference' => '5e71375d72e9a38fd99c578d313bcc90c9bc96bc',
+        'pretty_version' => 'v2.28.1',
+        'version' => '2.28.1.0',
+        'reference' => 'c14dd440aafdb26151ac0b76871312d839e44096',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -20,9 +20,9 @@
             'dev_requirement' => false,
         ),
         'thinkrank/mcp-runtime' => array(
-            'pretty_version' => 'v2.28.0',
-            'version' => '2.28.0.0',
-            'reference' => '5e71375d72e9a38fd99c578d313bcc90c9bc96bc',
+            'pretty_version' => 'v2.28.1',
+            'version' => '2.28.1.0',
+            'reference' => 'c14dd440aafdb26151ac0b76871312d839e44096',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

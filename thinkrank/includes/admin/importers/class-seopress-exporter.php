@@ -329,9 +329,9 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
                         : [],
                     'post_type_settings' => $this->extract_seopress_post_type_settings($titles),
                     // Per-taxonomy and post type archive templates (#1425),
-                    // plus each taxonomy's noindex (#1872).
+                    // plus each taxonomy's (#1872) and archive's (#1910) noindex.
                     'taxonomy_settings'          => $this->extract_seopress_taxonomy_settings($titles['seopress_titles_tax_titles'] ?? []),
-                    'post_type_archive_settings' => $this->extract_seopress_archive_templates($titles['seopress_titles_archive_titles'] ?? [], self::POST_TYPE_ARCHIVE_VARS),
+                    'post_type_archive_settings' => $this->extract_seopress_post_type_archive_settings($titles['seopress_titles_archive_titles'] ?? []),
                     'author_archives'    => $this->extract_seopress_author_archives($titles),
                     // Auto image alt is a single toggle in SEOPress (no format).
                     'image_seo'          => !empty($advanced['seopress_advanced_advanced_image_auto_alt_txt'])
@@ -616,26 +616,56 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
     }
 
     /**
-     * Per-taxonomy settings: the archive templates, plus `noindex` when
-     * SEOPress noindexes the whole taxonomy (Titles & Metas → Taxonomies).
+     * Per-taxonomy settings: the archive templates, plus `noindex` and
+     * `nofollow` when SEOPress sets them for the whole taxonomy (Titles &
+     * Metas → Taxonomies).
      *
-     * SEOPress applies that flag to every term archive without a robots
-     * override of its own. It travels in
-     * `extended.taxonomy_settings[<taxonomy>].noindex`, which
+     * SEOPress applies those flags to every term archive without a robots
+     * override of its own. They travel in
+     * `extended.taxonomy_settings[<taxonomy>]`, which
      * migrate_archive_noindex() writes to the taxonomy's Content Type Matrix
      * row. A row that sets robots and no template is carried too (#1872).
      *
      * @since 2.28.0
+     * @since 2.28.1 Carries the taxonomy's nofollow (#1914).
      *
      * @param mixed $nodes `seopress_titles_tax_titles`, keyed by taxonomy
-     * @return array taxonomy => {title_template?, description_template?, noindex?}
+     * @return array taxonomy => {title_template?, description_template?, noindex?, nofollow?}
      */
     private function extract_seopress_taxonomy_settings($nodes): array {
         $settings = $this->extract_seopress_archive_templates($nodes, self::TERM_ARCHIVE_VARS);
 
         foreach (is_array($nodes) ? $nodes : [] as $taxonomy => $node) {
+            if (!is_array($node)) {
+                continue;
+            }
+            foreach (['noindex', 'nofollow'] as $flag) {
+                if (!empty($node[$flag])) {
+                    $settings[(string) $taxonomy][$flag] = true;
+                }
+            }
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Per-post-type-archive settings: the archive templates, plus `noindex`
+     * when SEOPress noindexes the archive (Titles & Metas → Archives), which
+     * it does apart from the type's items. migrate_archive_noindex() writes
+     * it to the type's archive-only noindex (#1910).
+     *
+     * @since 2.28.1
+     *
+     * @param mixed $nodes `seopress_titles_archive_titles`, keyed by post type
+     * @return array post_type => {title_template?, description_template?, noindex?}
+     */
+    private function extract_seopress_post_type_archive_settings($nodes): array {
+        $settings = $this->extract_seopress_archive_templates($nodes, self::POST_TYPE_ARCHIVE_VARS);
+
+        foreach (is_array($nodes) ? $nodes : [] as $post_type => $node) {
             if (is_array($node) && !empty($node['noindex'])) {
-                $settings[(string) $taxonomy]['noindex'] = true;
+                $settings[(string) $post_type]['noindex'] = true;
             }
         }
 
@@ -814,7 +844,7 @@ class SEOPress_Exporter extends Abstract_Plugin_Exporter {
      * (`post-sitemap1.xml`) and are not listed: the index is the URL that was
      * submitted and that crawlers come back to.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @param array $sitemap seopress_xml_sitemap_option value
      * @return string[] Basenames, empty while SEOPress's sitemap was off
      */

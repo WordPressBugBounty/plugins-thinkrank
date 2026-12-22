@@ -434,7 +434,10 @@ export const testWithGoogleRichResults = async (ctx) => {
 		ctx.updateLoadingState('isValidating', true);
 		ctx.safeSetState(ctx.setNotice, null);
 
-		const testUrl = window.location.origin;
+		// The public home URL: on a subdirectory install the origin is
+		// another site (#1957).
+		const testUrl =
+			window.thinkrankAdmin?.siteUrl || window.location.origin;
 		const richResultsUrl = `https://search.google.com/test/rich-results?url=${encodeURIComponent(testUrl)}`;
 
 		window.open(richResultsUrl, '_blank');

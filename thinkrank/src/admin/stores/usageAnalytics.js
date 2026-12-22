@@ -9,7 +9,7 @@
 
 import { createReduxStore } from '@wordpress/data';
 import apiFetch from '@wordpress/api-fetch';
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import logger from '../../shared/utils/logger';
 
 // Initial state
@@ -466,6 +466,34 @@ const selectors = {
 			mostUsedCount
 		);
 
+		// Requests the cost leaves out because there is no price for them.
+		// An unpriced request is not a free one, so the card says the cost is
+		// partial, and says it is unknown when nothing in the period has a
+		// price (#1954).
+		// Measured against every billed request, not ai_actions: a failed
+		// generation is unpriced or priced like any other, but is not an
+		// action. An Overview cached before the count existed has only
+		// ai_actions.
+		const aiRequests =
+			state.metrics.ai_requests ?? (state.metrics.ai_actions || 0);
+		const uncostedRecords = state.metrics.uncosted_records || 0;
+		const nothingPriced =
+			uncostedRecords > 0 && uncostedRecords >= aiRequests;
+		const costNote =
+			uncostedRecords > 0
+				? sprintf(
+						/* translators: 1: number of requests with no price data, 2: total number of requests in the period. */
+						_n(
+							'%1$d of %2$d request has no price data and is not included in this cost.',
+							'%1$d of %2$d requests have no price data and are not included in this cost.',
+							uncostedRecords,
+							'thinkrank'
+						),
+						uncostedRecords,
+						Math.max(aiRequests, uncostedRecords)
+					)
+				: '';
+
 		return {
 			// Row 1: Core Performance Metrics
 			postsAnalyzed: {
@@ -485,11 +513,17 @@ const selectors = {
 				suffix: '/100',
 			},
 			totalCost: {
-				value: state.metrics.total_cost || 0,
-				change: state.metrics.cost_change ?? null,
+				value: nothingPriced
+					? __('Unknown', 'thinkrank')
+					: state.metrics.total_cost || 0,
+				change: nothingPriced
+					? null
+					: (state.metrics.cost_change ?? null),
 				label: __('Estimated AI Cost', 'thinkrank'),
-				prefix: '$',
+				prefix: nothingPriced ? '' : '$',
 				subtitle: `${state.metrics.total_tokens || 0} tokens`,
+				uncostedRecords,
+				note: costNote,
 			},
 			// Row 2: Feature & Efficiency Metrics
 			featuresUsed: {

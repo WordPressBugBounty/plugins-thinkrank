@@ -79,8 +79,8 @@ class Usage_Analytics_Endpoint {
         ],
         // GPT-4 models
         'gpt-4.1' => [
-            'input' => 2.50,
-            'output' => 10.00
+            'input' => 2.00,
+            'output' => 8.00
         ],
         'gpt-4o' => [
             'input' => 2.50,
@@ -117,8 +117,8 @@ class Usage_Analytics_Endpoint {
             'output' => 25.00
         ],
         'claude-sonnet-5' => [
-            'input' => 3.00,
-            'output' => 15.00
+            'input' => 2.00,
+            'output' => 10.00
         ],
         'claude-haiku-4-5' => [
             'input' => 1.00,
@@ -216,8 +216,8 @@ class Usage_Analytics_Endpoint {
             'output' => 0.60
         ],
         'anthropic/claude-sonnet-5' => [
-            'input' => 3.00,
-            'output' => 15.00
+            'input' => 2.00,
+            'output' => 10.00
         ],
         'google/gemini-3.5-flash' => [
             'input' => 1.50,
@@ -243,6 +243,16 @@ class Usage_Analytics_Endpoint {
     ];
 
     /**
+     * Options the cost estimate reads when a report is built, not when usage
+     * is recorded. Changing one re-prices rows already stored.
+     *
+     * @since 2.28.1
+     */
+    private const PRICE_OPTIONS = [
+        'thinkrank_openai_compatible_price_per_million',
+    ];
+
+    /**
      * Time saved estimates per action (minutes)
      */
     private const TIME_SAVED_ESTIMATES = [
@@ -252,6 +262,13 @@ class Usage_Analytics_Endpoint {
         'seo_score' => 10
     ];
     
+    /**
+     * Site-local "now" every period in a report is measured from.
+     *
+     * @var string|null
+     */
+    private ?string $report_now = null;
+
     /**
      * Constructor
      */
@@ -404,6 +421,17 @@ class Usage_Analytics_Endpoint {
                             'seo_score_change' => $seo_metrics['seo_score_change'],
                             'total_tokens' => $ai_metrics['total_tokens'],
                             'total_cost' => $cost_data['total'],
+                            // Requests with no price, left out of total_cost.
+                            // Without them the card paired every token in the
+                            // period with the cost of only some of them (#1954).
+                            'uncosted_records' => $cost_data['uncosted_records'],
+                            'uncosted_tokens' => $cost_data['uncosted_tokens'],
+                            // Every billed request, failed ones included. The
+                            // counts above are of these, while ai_actions
+                            // leaves failed generations out, so one failed
+                            // request with no price made a priced period read
+                            // as unknown.
+                            'ai_requests' => count($ai_metrics['usage_data'] ?? []),
                             'cost_change' => $ai_metrics['cost_change'],
                             'time_saved' => $time_saved,
                             'time_saved_change' => $ai_metrics['time_saved_change'],
@@ -531,6 +559,17 @@ class Usage_Analytics_Endpoint {
 
         // Invalidate analytics cache when content briefs are created
         add_action('thinkrank_content_brief_created', [$this, 'invalidate_analytics_cache']);
+
+        // Invalidate when a rate the cost estimate reads at report time
+        // changes. The custom endpoint's price is applied to past rows too,
+        // and Usage Breakdown is never cached, so a cached Overview kept the
+        // old figure for up to ten minutes beside a table that had already
+        // moved (#1953).
+        foreach (self::PRICE_OPTIONS as $option) {
+            add_action("add_option_{$option}", [$this, 'invalidate_analytics_cache']);
+            add_action("update_option_{$option}", [$this, 'invalidate_analytics_cache']);
+            add_action("delete_option_{$option}", [$this, 'invalidate_analytics_cache']);
+        }
     }
 
     /**
@@ -571,7 +610,35 @@ class Usage_Analytics_Endpoint {
         if ($days === null) {
             return null;
         }
-        return gmdate('Y-m-d H:i:s', strtotime("-{$days} days"));
+
+        // The same wall-clock arithmetic as DATE_SUB() in the SQL conditions,
+        // from the same site-local moment, so this cutoff and theirs agree.
+        return (new \DateTimeImmutable($this->get_report_now()))
+            ->modify("-{$days} days")
+            ->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * The moment every period in this report is measured back from.
+     *
+     * Usage, score and brief rows store created_at in site time
+     * (current_time('mysql')). The windows were measured from UTC in one place
+     * (gmdate) and from the database session's NOW() in the others, so with a
+     * database not on the site's time zone Overview and Usage Breakdown
+     * counted different rows for the same period (#1951). Read once per
+     * request, so the current and previous windows meet exactly.
+     *
+     * @since 2.28.1
+     *
+     * @return string Site-local datetime, `Y-m-d H:i:s`.
+     */
+    private function get_report_now(): string {
+        if (null === $this->report_now) {
+            // Reformatted so the value placed in SQL is always this shape.
+            $this->report_now = (new \DateTimeImmutable((string) current_time('mysql')))->format('Y-m-d H:i:s');
+        }
+
+        return $this->report_now;
     }
 
     /**
@@ -584,17 +651,20 @@ class Usage_Analytics_Endpoint {
      * @return string SQL date condition
      */
     private function get_date_condition(string $period): string {
+        // Site time, not the database's NOW(): see get_report_now().
+        $now = $this->get_report_now();
+
         switch ($period) {
             case '7d':
-                return "AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)";
+                return "AND created_at >= DATE_SUB('{$now}', INTERVAL 7 DAY)";
             case '30d':
-                return "AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)";
+                return "AND created_at >= DATE_SUB('{$now}', INTERVAL 30 DAY)";
             case '90d':
-                return "AND created_at >= DATE_SUB(NOW(), INTERVAL 90 DAY)";
+                return "AND created_at >= DATE_SUB('{$now}', INTERVAL 90 DAY)";
             case 'all':
                 return "";
             default:
-                return "AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)";
+                return "AND created_at >= DATE_SUB('{$now}', INTERVAL 30 DAY)";
         }
     }
     
@@ -615,7 +685,11 @@ class Usage_Analytics_Endpoint {
             // that a local model was free of charge or that we know the price.
             'openai_compatible' => 0,
             'total' => 0,
-            'by_provider' => []
+            'by_provider' => [],
+            // Rows with no price. Not free rows: rows the total leaves out,
+            // counted the way get_usage_breakdown_totals() counts them.
+            'uncosted_records' => 0,
+            'uncosted_tokens' => 0
         ];
         
         foreach ($usage_data as $usage) {
@@ -625,6 +699,8 @@ class Usage_Analytics_Endpoint {
             // Unknown provider: no pricing table, so it cannot be costed. Skip
             // rather than let `+=` invent a key that the total below misses.
             if (!isset($costs[$provider])) {
+                $costs['uncosted_records']++;
+                $costs['uncosted_tokens'] += $tokens;
                 continue;
             }
 
@@ -637,9 +713,17 @@ class Usage_Analytics_Endpoint {
                 ? (string) $metadata['actual_model']
                 : $this->get_default_model($provider);
 
+            // A row that carries the provider's own charge has a price even when
+            // the table does not list its model (#1946).
+            if (null === self::reported_cost_of($metadata) && !$this->model_is_costed($provider, $model)) {
+                $costs['uncosted_records']++;
+                $costs['uncosted_tokens'] += $tokens;
+                continue;
+            }
+
             // Single source of truth for per-row pricing, shared with
             // get_detailed_usage_breakdown() so both tabs always agree.
-            $costs[$provider] += $this->calculate_record_cost($provider, $tokens, $model, self::output_tokens_of($metadata));
+            $costs[$provider] += $this->row_cost($provider, $tokens, $model, $metadata);
         }
         
         $costs['total'] = $costs['openai'] + $costs['claude'] + $costs['gemini'] + $costs['openrouter'] + $costs['openai_compatible'];
@@ -676,11 +760,27 @@ class Usage_Analytics_Endpoint {
         $total_time_saved = 0;
         
         foreach ($feature_breakdown as $feature => $count) {
-            $time_per_action = self::TIME_SAVED_ESTIMATES[$feature] ?? 15; // Default 15 minutes
+            $time_per_action = self::TIME_SAVED_ESTIMATES[self::time_saved_key((string) $feature)] ?? 15; // Default 15 minutes
             $total_time_saved += $count * $time_per_action;
         }
         
         return $total_time_saved;
+    }
+
+    /**
+     * Turn a usage row's action into its TIME_SAVED_ESTIMATES key.
+     *
+     * The writers record display names ("Content Brief", "SEO Metadata")
+     * while the estimates are keyed in snake case, so a direct lookup never
+     * matched and every action fell back to the generic 15 minutes.
+     *
+     * @since 2.28.1
+     *
+     * @param string $action Action as stored on the usage row.
+     * @return string
+     */
+    private static function time_saved_key(string $action): string {
+        return trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower($action)), '_');
     }
 
     /**
@@ -763,12 +863,19 @@ class Usage_Analytics_Endpoint {
             $action = $row['action'];
             $tokens = (int) $row['tokens_used'];
 
+            // A failed generation's tokens were billed, so they count in the
+            // totals and the cost, but it produced nothing: it is not an
+            // action and saved no time (#1944).
+            $total_tokens += $tokens;
+            if (self::is_failed_row($row)) {
+                continue;
+            }
+
             if (!isset($feature_breakdown[$action])) {
                 $feature_breakdown[$action] = 0;
             }
             $feature_breakdown[$action]++;
             $total_actions++;
-            $total_tokens += $tokens;
         }
 
         // Calculate new metrics
@@ -786,9 +893,10 @@ class Usage_Analytics_Endpoint {
 
         // No success rate here on purpose. It used to be
         // `$total_actions > 0 ? 100 : 0` — a constant presented as a
-        // measurement, and one that could only ever read 100% or 0%. Failed
-        // AI calls are never written to this table, so there is nothing to
-        // compute a rate from; the KPI card is gone until there is.
+        // measurement, and one that could only ever read 100% or 0%. Only a
+        // failure after the provider answered is written to this table (as a
+        // row marked failed, #1944); errors before that are not, so there is
+        // still nothing to compute a rate from.
 
         // Calculate changes from previous period
         $previous_period_data = $this->get_previous_period_data($user_id, $date_condition);
@@ -1096,6 +1204,9 @@ class Usage_Analytics_Endpoint {
         // Calculate feature breakdown for time saved
         $feature_breakdown = [];
         foreach ($usage_data as $row) {
+            if (self::is_failed_row($row)) {
+                continue;
+            }
             $action = $row['action'];
             if (!isset($feature_breakdown[$action])) {
                 $feature_breakdown[$action] = 0;
@@ -1151,7 +1262,7 @@ class Usage_Analytics_Endpoint {
         foreach ($usage_data as $record) {
             $metadata = !empty($record['metadata']) ? json_decode($record['metadata'], true) : [];
             $model = $metadata['actual_model'] ?? $this->get_default_model($record['provider']);
-            $cost = $this->calculate_record_cost($record['provider'], (int) $record['tokens_used'], $model, self::output_tokens_of($metadata));
+            $cost = $this->row_cost((string) $record['provider'], (int) $record['tokens_used'], (string) $model, $metadata);
 
             $processed_data[] = [
                 'id' => (int) $record['id'],
@@ -1240,11 +1351,17 @@ class Usage_Analytics_Endpoint {
                 END AS actual_model,
                 COUNT(*) AS records,
                 SUM(tokens_used) AS tokens,
-                SUM(CASE WHEN LOCATE('\"output_tokens\":', metadata) > 0 THEN tokens_used ELSE 0 END) AS split_tokens,
-                SUM(CASE WHEN LOCATE('\"output_tokens\":', metadata) > 0
+                SUM(CASE WHEN LOCATE('\"output_tokens\":', metadata) > 0 AND LOCATE('\"reported_cost\":', metadata) = 0 THEN tokens_used ELSE 0 END) AS split_tokens,
+                SUM(CASE WHEN LOCATE('\"output_tokens\":', metadata) > 0 AND LOCATE('\"reported_cost\":', metadata) = 0
                     THEN CAST(SUBSTRING_INDEX(SUBSTRING(metadata, LOCATE('\"output_tokens\":', metadata) + 16), ',', 1) AS UNSIGNED)
                     ELSE 0
-                END) AS split_output
+                END) AS split_output,
+                SUM(CASE WHEN LOCATE('\"reported_cost\":', metadata) > 0 THEN 1 ELSE 0 END) AS reported_records,
+                SUM(CASE WHEN LOCATE('\"reported_cost\":', metadata) > 0 THEN tokens_used ELSE 0 END) AS reported_tokens,
+                SUM(CASE WHEN LOCATE('\"reported_cost\":', metadata) > 0
+                    THEN SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING(metadata, LOCATE('\"reported_cost\":', metadata) + 16), ',', 1), '}', 1) + 0
+                    ELSE 0
+                END) AS reported_cost
             FROM `{$table_name}`
             WHERE user_id = %d
             {$date_condition}
@@ -1280,8 +1397,23 @@ class Usage_Analytics_Endpoint {
             $model = '' !== $raw ? json_decode('"' . $raw . '"') : '';
             $model = is_string($model) && '' !== $model ? $model : $this->get_default_model($provider);
 
+            // Rows that carry the charge the provider reported are costed at
+            // it, whether or not the model has a price here, the same way
+            // row_cost() costs them for the Overview (#1946). calculate_costs()
+            // only accumulates the providers it knows, so only those count.
+            $known_provider   = in_array($provider, ['openai', 'claude', 'gemini', 'openrouter', 'openai_compatible'], true);
+            $reported_records = $known_provider ? min($records, (int) ($group['reported_records'] ?? 0)) : 0;
+            $reported_tokens  = $reported_records > 0 ? min($tokens, (int) ($group['reported_tokens'] ?? 0)) : 0;
+            if ($reported_records > 0) {
+                $total_cost += max(0.0, (float) ($group['reported_cost'] ?? 0));
+            }
+
+            if ($records === $reported_records) {
+                continue;
+            }
+
             if (!$this->model_is_costed($provider, $model)) {
-                $uncosted += $records;
+                $uncosted += $records - $reported_records;
                 continue;
             }
 
@@ -1290,10 +1422,11 @@ class Usage_Analytics_Endpoint {
             // the Overview tab's Estimated AI Cost card shows. Rows that
             // recorded their output tokens are priced on them; the rest keep
             // the estimated split.
-            $split_tokens = min($tokens, (int) ($group['split_tokens'] ?? 0));
-            $split_output = min($split_tokens, (int) ($group['split_output'] ?? 0));
-            $total_cost  += $this->calculate_record_cost($provider, $split_tokens, $model, $split_output);
-            $total_cost  += $this->calculate_record_cost($provider, $tokens - $split_tokens, $model);
+            $priced_tokens = $tokens - $reported_tokens;
+            $split_tokens  = min($priced_tokens, (int) ($group['split_tokens'] ?? 0));
+            $split_output  = min($split_tokens, (int) ($group['split_output'] ?? 0));
+            $total_cost   += $this->calculate_record_cost($provider, $split_tokens, $model, $split_output);
+            $total_cost   += $this->calculate_record_cost($provider, $priced_tokens - $split_tokens, $model);
         }
 
         return [
@@ -1363,6 +1496,64 @@ class Usage_Analytics_Endpoint {
     }
 
     /**
+     * Whether a usage row records a generation that failed after the provider answered.
+     *
+     * @since 2.28.1
+     *
+     * @param array $row Usage row with its `metadata` column.
+     * @return bool
+     */
+    private static function is_failed_row(array $row): bool {
+        $metadata = !empty($row['metadata']) ? json_decode((string) $row['metadata'], true) : null;
+
+        return is_array($metadata) && !empty($metadata['failed']);
+    }
+
+    /**
+     * Cost of one usage row: the charge the provider reported when the row
+     * carries one, otherwise the price table on the row's token counts.
+     *
+     * OpenRouter reports what it charged, a known zero for a free model
+     * included. Pricing such a row from tokens showed a cost for free
+     * requests and the GPT-4o mini rate for any model the table does not list
+     * (#1946).
+     *
+     * @since 2.28.1
+     *
+     * @param string $provider    AI provider.
+     * @param int    $tokens_used Tokens the row records.
+     * @param string $model       Model the row is priced at.
+     * @param mixed  $metadata    Decoded `metadata` column.
+     * @return float
+     */
+    private function row_cost(string $provider, int $tokens_used, string $model, $metadata): float {
+        $reported = self::reported_cost_of($metadata);
+        if (null !== $reported) {
+            return $reported;
+        }
+
+        return $this->calculate_record_cost($provider, $tokens_used, $model, self::output_tokens_of($metadata));
+    }
+
+    /**
+     * Charge in USD a usage row recorded from the provider, or null when none.
+     *
+     * @since 2.28.1
+     *
+     * @param mixed $metadata Decoded `metadata` column.
+     * @return float|null
+     */
+    private static function reported_cost_of($metadata): ?float {
+        if (!is_array($metadata) || !isset($metadata['reported_cost']) || !is_numeric($metadata['reported_cost'])) {
+            return null;
+        }
+
+        $cost = (float) $metadata['reported_cost'];
+
+        return $cost >= 0 ? $cost : null;
+    }
+
+    /**
      * Output tokens a usage row recorded, or null for a row with only a total.
      *
      * @since 2.28.0
@@ -1389,30 +1580,34 @@ class Usage_Analytics_Endpoint {
         switch ($provider) {
             case 'openai':
                 // Try specific model first, fallback to default
-                if ($model && isset(self::OPENAI_PRICING[$model])) {
-                    return self::OPENAI_PRICING[$model];
+                $priced = self::price_for_model(self::OPENAI_PRICING, $model);
+                if (null !== $priced) {
+                    return $priced;
                 }
                 return self::OPENAI_PRICING['gpt-4o'] ?? null;
 
             case 'claude':
                 // Try specific model first, fallback to recommended default
-                if ($model && isset(self::CLAUDE_PRICING[$model])) {
-                    return self::CLAUDE_PRICING[$model];
+                $priced = self::price_for_model(self::CLAUDE_PRICING, $model);
+                if (null !== $priced) {
+                    return $priced;
                 }
                 return self::CLAUDE_PRICING['claude-sonnet-5'] ??
                         self::CLAUDE_PRICING['claude-sonnet-4-6'] ?? null;
 
             case 'gemini':
                 // Try specific model first, fallback to default
-                if ($model && isset(self::GEMINI_PRICING[$model])) {
-                    return self::GEMINI_PRICING[$model];
+                $priced = self::price_for_model(self::GEMINI_PRICING, $model);
+                if (null !== $priced) {
+                    return $priced;
                 }
                 return self::GEMINI_PRICING['gemini-3.5-flash'] ?? null;
 
             case 'openrouter':
                 // Try specific model first, fallback to default
-                if ($model && isset(self::OPENROUTER_PRICING[$model])) {
-                    return self::OPENROUTER_PRICING[$model];
+                $priced = self::price_for_model(self::OPENROUTER_PRICING, $model);
+                if (null !== $priced) {
+                    return $priced;
                 }
                 return self::OPENROUTER_PRICING['openai/gpt-4o-mini'] ?? null;
 
@@ -1433,6 +1628,40 @@ class Usage_Analytics_Endpoint {
             default:
                 return null;
         }
+    }
+
+    /**
+     * Price a model from one provider's table, by its exact id or by its base id.
+     *
+     * Providers answer with a dated snapshot id rather than the alias that was
+     * sent (OpenAI `gpt-5-nano-2025-08-07`, Claude `claude-sonnet-4-5-20250929`),
+     * and features that record the model the reply names store that dated id.
+     * An exact key still wins, so a table entry for one snapshot keeps its own
+     * price; otherwise the trailing `-YYYY-MM-DD` or `-YYYYMMDD` is stripped,
+     * the same two patterns ModelBadge.js strips for display.
+     *
+     * @since 2.28.1
+     *
+     * @param array  $table Price table keyed by model id.
+     * @param string $model Model id as stored on the usage row.
+     * @return array|null Pricing array, or null when neither id is in the table.
+     */
+    private static function price_for_model(array $table, string $model): ?array {
+        if ('' === $model) {
+            return null;
+        }
+
+        if (isset($table[$model])) {
+            return $table[$model];
+        }
+
+        $base = preg_replace(['/-\d{4}-\d{2}-\d{2}$/', '/-\d{8}$/'], '', $model);
+
+        if (is_string($base) && $base !== $model && isset($table[$base])) {
+            return $table[$base];
+        }
+
+        return null;
     }
 
     /**
@@ -1537,7 +1766,7 @@ class Usage_Analytics_Endpoint {
      * @return string|null Previous period SQL condition, or null when none exists
      */
     private function get_previous_period_condition(string $current_condition): ?string {
-        // Extract interval from conditions like "AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)"
+        // Extract interval from conditions like "AND created_at >= DATE_SUB('<now>', INTERVAL 30 DAY)"
         if (preg_match('/INTERVAL (\d+) (\w+)/', $current_condition, $matches)) {
             $interval = (int) $matches[1];
             $unit = $matches[2];
@@ -1546,8 +1775,11 @@ class Usage_Analytics_Endpoint {
             $start_interval = $interval * 2;
             $end_interval = $interval;
 
-            return "AND created_at >= DATE_SUB(NOW(), INTERVAL {$start_interval} {$unit})
-                    AND created_at < DATE_SUB(NOW(), INTERVAL {$end_interval} {$unit})";
+            // Measured from the same site-local moment as the current window.
+            $now = $this->get_report_now();
+
+            return "AND created_at >= DATE_SUB('{$now}', INTERVAL {$start_interval} {$unit})
+                    AND created_at < DATE_SUB('{$now}', INTERVAL {$end_interval} {$unit})";
         }
 
         // No interval means no window — 'all'. Comparing every record ever

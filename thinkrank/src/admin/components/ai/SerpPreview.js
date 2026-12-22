@@ -78,7 +78,8 @@ const SerpPreview = ({
 	className = '',
 }) => {
 	// Get current site info if not provided
-	const currentUrl = url || window.location.origin;
+	const currentUrl =
+		url || window.thinkrankAdmin?.siteUrl || window.location.origin;
 	const currentSiteName =
 		siteName || window.thinkrankAdmin?.siteName || 'Your Website';
 
@@ -224,7 +225,8 @@ const MobileSerpPreview = ({
 	url = '',
 	siteName = '',
 }) => {
-	const currentUrl = url || window.location.origin;
+	const currentUrl =
+		url || window.thinkrankAdmin?.siteUrl || window.location.origin;
 	const currentSiteName =
 		siteName || window.thinkrankAdmin?.siteName || 'Your Website';
 	const displayUrl = currentUrl

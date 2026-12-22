@@ -539,7 +539,7 @@ class Fix_Seo_Check extends Ability_Base {
 	/**
 	 * The fixer the ability runs.
 	 *
-	 * @since 2.26.2
+	 * @since 2.28.0
 	 * @return SEO_Analyzer_Fixer
 	 */
 	protected function fixer(): SEO_Analyzer_Fixer {

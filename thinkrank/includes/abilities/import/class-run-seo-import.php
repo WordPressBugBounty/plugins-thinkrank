@@ -499,7 +499,7 @@ class Run_Seo_Import extends Ability_Base {
 	 * report (#1286, #1803). Without them the ability reported success while
 	 * robots.txt rules, redirect rules or unreadable rows stayed behind.
 	 *
-	 * @since 2.26.2
+	 * @since 2.28.0
 	 * @param array<string, mixed> $totals Running totals.
 	 * @param array<string, mixed> $result One migrate_chunk() result.
 	 * @return array<string, mixed> Updated totals.
@@ -560,7 +560,7 @@ class Run_Seo_Import extends Ability_Base {
 	/**
 	 * The migrator the run drives. A seam so a test can stub the chunks.
 	 *
-	 * @since 2.26.2
+	 * @since 2.28.0
 	 * @return Snapshot_Migrator
 	 */
 	protected function create_migrator() {

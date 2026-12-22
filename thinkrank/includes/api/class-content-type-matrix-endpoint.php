@@ -101,6 +101,8 @@ class Content_Type_Matrix_Endpoint extends WP_REST_Controller {
                                 // A taxonomy's title and description templates (#1425).
                                 'title_template'       => ['type' => 'string'],
                                 'description_template' => ['type' => 'string'],
+                                // A post type's archive-only noindex (#1910).
+                                'archive_noindex'      => ['type' => 'boolean'],
                             ],
                         ],
                     ],
@@ -150,7 +152,7 @@ class Content_Type_Matrix_Endpoint extends WP_REST_Controller {
             $entity['sitemap_include']     = $entity['supports_sitemap']
                 ? Content_Type_Settings::is_included_in_sitemap($entity['group'], $entity['object'], $sitemap_settings)
                 : null;
-            $entity = array_merge($entity, self::templates_of($entity));
+            $entity = array_merge($entity, self::templates_of($entity), self::archive_noindex_of($entity));
 
             $entities[] = $entity;
         }
@@ -221,6 +223,12 @@ class Content_Type_Matrix_Endpoint extends WP_REST_Controller {
             }
         }
 
+        // A post type's archive noindex (#1910). Only a type with an archive
+        // of its own has one; a value sent for another entity is not stored.
+        if (array_key_exists(Content_Type_Settings::ARCHIVE_NOINDEX, $settings) && !empty($descriptor['has_archive'])) {
+            $patch[Content_Type_Settings::ARCHIVE_NOINDEX] = (bool) rest_sanitize_boolean($settings[Content_Type_Settings::ARCHIVE_NOINDEX]);
+        }
+
         if (isset($settings['robots_meta']) && is_array($settings['robots_meta'])) {
             $robots = [];
             foreach (['index', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet'] as $key) {
@@ -269,8 +277,24 @@ class Content_Type_Matrix_Endpoint extends WP_REST_Controller {
                 'sitemap_include'     => $descriptor['supports_sitemap']
                     ? Content_Type_Settings::is_included_in_sitemap($descriptor['group'], $descriptor['object'], $sitemap_settings)
                     : null,
-            ] + self::templates_of($descriptor),
+            ] + self::templates_of($descriptor) + self::archive_noindex_of($descriptor),
         ], 200);
+    }
+
+    /**
+     * A post type row's archive-only noindex (#1910).
+     *
+     * @since 2.28.1
+     *
+     * @param array $entity Entity descriptor.
+     * @return array{archive_noindex?: bool} Empty for an entity with no archive of its own.
+     */
+    private static function archive_noindex_of(array $entity): array {
+        if (empty($entity['has_archive'])) {
+            return [];
+        }
+
+        return [Content_Type_Settings::ARCHIVE_NOINDEX => Content_Type_Settings::is_archive_noindexed((string) $entity['key'])];
     }
 
     /**

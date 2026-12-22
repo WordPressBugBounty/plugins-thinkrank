@@ -19,11 +19,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Sends an immediate one-off test of the ThinkRank Email Report.
  *
- * Mirrors `POST /thinkrank/v1/email-report/test-send`: generates the report
- * from the current saved config and emails it right now to the configured
- * recipients, without touching the schedule. Fails when no recipients are
- * configured. This actually delivers an email, so it is a non-idempotent,
- * side-effecting action.
+ * Mirrors `POST /thinkrank/v1/email-report/test-send`: builds the report and
+ * emails it right now, without touching the schedule. The free report is
+ * fixed (#1827): it goes to the site admin address with every section. With
+ * ThinkRank Pro the test uses Pro's recipients, sections and branding. It
+ * sends even while the scheduled report is switched off. This actually
+ * delivers an email, so it is a non-idempotent, side-effecting action.
  */
 class Send_Email_Report_Test extends Ability_Base {
 	/**
@@ -32,7 +33,7 @@ class Send_Email_Report_Test extends Ability_Base {
 	public function __construct() {
 		$this->id          = 'thinkrank/send-email-report-test';
 		$this->label       = __( 'Send ThinkRank Test Email Report', 'thinkrank' );
-		$this->description = __( 'Send an immediate one-off test of the ThinkRank Email Report to the configured recipients using the current saved settings. Does not change the schedule. Fails if no recipients are configured. update-email-report-settings changes what it sends.', 'thinkrank' );
+		$this->description = __( 'Send a one-off test of the ThinkRank SEO email report now. Without ThinkRank Pro it goes to the site admin email address with every section; with Pro it uses the recipients, sections and branding set in ThinkRank Pro. Sends even while update-email-report-settings has the scheduled report switched off, and does not change the schedule. get-email-report-settings shows who receives it.', 'thinkrank' );
 	}
 
 	/**

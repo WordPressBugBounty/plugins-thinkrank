@@ -87,6 +87,21 @@ class Content_Type_Settings {
     ];
 
     /**
+     * Post type row key that noindexes the type's archive alone (#1910).
+     *
+     * The type's own robots reach its items and its archive alike. SEO
+     * plugins also let the archive be kept out of search while the items stay
+     * in, so the row carries that as a separate flag, read only on the
+     * archive: the head robots tag, the sitemap's archive entry and
+     * Indexability.
+     *
+     * @since 2.28.1
+     *
+     * @var string
+     */
+    public const ARCHIVE_NOINDEX = 'archive_noindex';
+
+    /**
      * Allowed tri-state values.
      *
      * @var string[]
@@ -323,6 +338,8 @@ class Content_Type_Settings {
                 'features'         => self::FEATURES,
                 'supports_sitemap' => self::sitemap_accepts_post_type($post_type->name),
                 'supports_robots'  => true,
+                'has_archive'      => self::post_type_has_archive($post_type->name),
+                'archive_page'     => self::archive_page_title($post_type->name),
             ];
         }
 
@@ -406,6 +423,81 @@ class Content_Type_Settings {
          * @param array $entities Entity descriptors.
          */
         return (array) apply_filters('thinkrank_content_type_entities', $entities);
+    }
+
+    /**
+     * Whether a post type has an archive of its own that the row's archive
+     * noindex can apply to.
+     *
+     * Built-in types are left out: posts are listed by the blog posts index,
+     * which has a row of its own, and pages have no archive. So is an archive
+     * served by a page (self::archive_page_id()): that page is the archive, and
+     * its own robots apply there.
+     *
+     * @since 2.28.1
+     *
+     * @param string $post_type Post type name.
+     * @return bool
+     */
+    public static function post_type_has_archive(string $post_type): bool {
+        $object = post_type_exists($post_type) ? get_post_type_object($post_type) : null;
+
+        return $object instanceof \WP_Post_Type && empty($object->_builtin) && !empty($object->has_archive)
+            && self::archive_page_id($post_type) === 0;
+    }
+
+    /**
+     * The published page that serves a post type's archive, or 0.
+     *
+     * WooCommerce serves the product archive as its Shop page. The head reads
+     * the Shop page's own robots there (#1501), never the Products row, and
+     * the sitemap lists it with the pages, so an archive noindex on the
+     * Products row would change nothing.
+     *
+     * @since 2.28.1
+     *
+     * @param string $post_type Post type name.
+     * @return int Page ID, 0 when the archive is not a page.
+     */
+    public static function archive_page_id(string $post_type): int {
+        if ($post_type !== 'product' || !function_exists('wc_get_page_id')) {
+            return 0;
+        }
+
+        $page_id = (int) wc_get_page_id('shop');
+
+        return $page_id > 0 && get_post_status($page_id) === 'publish' ? $page_id : 0;
+    }
+
+    /**
+     * The title of the page that serves a post type's archive, or ''.
+     *
+     * Lets the matrix say which page controls the archive in place of the
+     * No-index archive switch.
+     *
+     * @since 2.28.1
+     *
+     * @param string $post_type Post type name.
+     * @return string
+     */
+    private static function archive_page_title(string $post_type): string {
+        $page_id = self::archive_page_id($post_type);
+
+        return $page_id > 0 ? (string) get_the_title($page_id) : '';
+    }
+
+    /**
+     * Whether a post type's archive is noindexed on its own, apart from the
+     * type's items (#1910).
+     *
+     * @since 2.28.1
+     *
+     * @param string $post_type Post type name.
+     * @return bool
+     */
+    public static function is_archive_noindexed(string $post_type): bool {
+        return self::post_type_has_archive($post_type)
+            && !empty(self::get_entity_settings($post_type)[self::ARCHIVE_NOINDEX]);
     }
 
     /**

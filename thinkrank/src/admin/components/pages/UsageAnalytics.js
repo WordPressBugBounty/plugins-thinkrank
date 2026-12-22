@@ -171,6 +171,8 @@ const KPICard = ({
 	decimals = 0,
 	// Genuinely textual values (e.g. a feature name) render smaller.
 	isText = false,
+	// A caveat that must be read in full, so it is never truncated.
+	note,
 }) => (
 	<div className="tr-bg-white tr-rounded-lg tr-border tr-border-secondary tr-p-5 tr-flex tr-items-center tr-gap-4 tr-min-w-0">
 		<div
@@ -230,6 +232,11 @@ const KPICard = ({
 			{subtitle && (
 				<p className="tr-text-xs tr-text-tertiary tr-m-0 tr-mt-1 tr-truncate">
 					{subtitle}
+				</p>
+			)}
+			{note && (
+				<p className="tr-text-xs tr-text-amber-700 tr-m-0 tr-mt-1">
+					{note}
 				</p>
 			)}
 		</div>
@@ -443,6 +450,7 @@ const OverviewTab = ({ period }) => {
 										subtitle={
 											dashboardMetrics.totalCost.subtitle
 										}
+										note={dashboardMetrics.totalCost.note}
 										icon={ICONS.dollar}
 										iconTone="tr-bg-emerald-50 tr-text-emerald-600"
 									/>
@@ -615,6 +623,14 @@ const OverviewTab = ({ period }) => {
 										'No provider cost data for this period.',
 										'thinkrank'
 									)}
+								</p>
+							)}
+							{/* The shares are of priced spend only, so a lone
+							    priced provider reads 100% beside requests
+							    nobody has a price for (#1954). */}
+							{dashboardMetrics.totalCost.note && (
+								<p className="tr-text-xs tr-text-amber-700 tr-mt-4 tr-m-0">
+									{dashboardMetrics.totalCost.note}
 								</p>
 							)}
 						</div>

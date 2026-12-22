@@ -451,6 +451,10 @@ class Vision_Client {
      * the user knowing (#1627). OpenAI and Anthropic keep their vision
      * default, since a text model chosen there may not read images.
      *
+     * A saved OpenAI id that OpenAI has shut down is remapped here, once, so
+     * the request, the Image SEO tab and the usage row all name the model the
+     * image actually went to (#1893, #1913).
+     *
      * @since 2.24.1
      *
      * @param string $provider Provider slug, one of capable_providers().
@@ -459,7 +463,7 @@ class Vision_Client {
     private function model_for(string $provider): string {
         $chosen = trim((string) $this->settings->get('ai_vision_model', ''));
         if ('' !== $chosen) {
-            return $chosen;
+            return 'openai' === $provider ? OpenAI_Client::normalize_model($chosen) : $chosen;
         }
 
         if ('gemini' === $provider) {

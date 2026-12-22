@@ -498,7 +498,7 @@ final class Indexability {
      *
      * @since 2.14.1
      * @since 2.21.0 The result passes through `thinkrank_post_noindexed`.
-     * @since 2.26.2 WooCommerce's cart, checkout and account pages are noindex.
+     * @since 2.28.0 WooCommerce's cart, checkout and account pages are noindex.
      *
      * @param \WP_Post $post Post.
      * @return bool
@@ -556,7 +556,7 @@ final class Indexability {
      * none count then. Before WooCommerce has loaded its template functions
      * the callback is not defined yet, and its default is assumed.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      *
      * @return int[] Page IDs; empty without WooCommerce.
      */
@@ -604,9 +604,10 @@ final class Indexability {
      * The archive has no object of its own to carry an override: the tag reads
      * the site-wide directives, then the post type's matrix row
      * (Content_Type_Settings::current_entity_key() answers the post type on
-     * its archive).
+     * its archive), then the row's archive-only noindex (#1910).
      *
      * @since 2.28.0
+     * @since 2.28.1 Reads the row's archive-only noindex.
      *
      * @param string $post_type Post type name.
      * @return bool
@@ -614,7 +615,7 @@ final class Indexability {
     public static function is_post_type_archive_noindexed(string $post_type): bool {
         $settings = self::merge_entity_robots(self::global_robots(), $post_type);
 
-        return !empty($settings['noindex']);
+        return !empty($settings['noindex']) || Content_Type_Settings::is_archive_noindexed($post_type);
     }
 
     /**

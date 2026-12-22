@@ -1994,12 +1994,24 @@ final class Mcp_Manager {
 	/**
 	 * The absolute URL of the current authorize request (for login return).
 	 *
+	 * REQUEST_URI already carries the install's directory, so it goes on the
+	 * home URL's origin rather than through home_url(), which would add the
+	 * directory a second time on a subdirectory install (#1952).
+	 *
 	 * @return string
 	 */
 	private function current_authorize_url(): string {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- reconstructing the current URL for a login round-trip; escaped at use.
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
-		return home_url( $uri );
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
+		if ( '' === $uri ) {
+			return home_url( '/' );
+		}
+
+		$home   = wp_parse_url( home_url( '/' ) );
+		$origin = ( $home['scheme'] ?? 'https' ) . '://' . ( $home['host'] ?? '' )
+			. ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
+
+		return $origin . '/' . ltrim( $uri, '/' );
 	}
 
 	/**

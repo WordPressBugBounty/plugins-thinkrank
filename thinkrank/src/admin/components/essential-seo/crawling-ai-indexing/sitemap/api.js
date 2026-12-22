@@ -43,6 +43,33 @@ export const styledViewUrl = (sitemapUrl, homeUrl) => {
 };
 
 /**
+ * The public URL of a sitemap path, below the site's home URL (#1943).
+ *
+ * The paths ThinkRank stores are relative to the home URL, which on a
+ * subdirectory install is not the origin: `/sitemap_index.xml` on a site at
+ * `https://example.com/blog` is served at `/blog/sitemap_index.xml`, and the
+ * origin's own `/sitemap_index.xml` belongs to whatever runs at the root.
+ *
+ * @param {string} path    Sitemap path, or an absolute URL kept as it is.
+ * @param {string} homeUrl The site's home URL. Defaults to the localized one.
+ * @return {string} Absolute URL.
+ */
+export const sitemapPublicUrl = (path, homeUrl) => {
+	const value = String(path || '');
+
+	if (/^https?:\/\//i.test(value)) {
+		return value;
+	}
+
+	const home = String(
+		homeUrl || window.thinkrankAdmin?.siteUrl || window.location.origin
+	).replace(/\/+$/, '');
+
+	return `${home}/${value.replace(/^\/+/, '')}`;
+};
+
+/**
+ * The rows the last build published nothing for/**
  * The rows the last build published nothing for, as a type => reason map.
  *
  * The server names them by URL with a `reason` ('empty' or 'excluded'), but,
@@ -422,10 +449,7 @@ export const validateSingleSitemap = async (ctx, index) => {
 
 	ctx.setValidatingIndex(index);
 	try {
-		const siteUrl = window.location.origin;
-		const fullUrl = sitemap.url.startsWith('http')
-			? sitemap.url
-			: `${siteUrl}${sitemap.url}`;
+		const fullUrl = sitemapPublicUrl(sitemap.url);
 
 		const response = await fetch(fullUrl, { method: 'HEAD' });
 		const status = response.ok ? 'active' : 'not_found';

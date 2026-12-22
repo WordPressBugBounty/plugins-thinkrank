@@ -1146,10 +1146,14 @@ class Yoast_Exporter extends Abstract_Plugin_Exporter {
     /**
      * Extract post type archive templates from Yoast titles option
      * (`title-ptarchive-{type}`, `metadesc-ptarchive-{type}`), in the shape
-     * migrate_archive_templates() consumes (#1425).
+     * migrate_archive_templates() consumes (#1425), plus `noindex` when
+     * `noindex-ptarchive-{type}` keeps the archive alone out of search, for
+     * migrate_archive_noindex() (#1910).
+     *
+     * @since 2.28.1 Carries the archive's noindex.
      *
      * @param array $titles Yoast wpseo_titles option
-     * @return array post_type => {title_template?, description_template?}
+     * @return array post_type => {title_template?, description_template?, noindex?}
      */
     private function extract_post_type_archive_settings(array $titles): array {
         $settings = [];
@@ -1163,6 +1167,9 @@ class Yoast_Exporter extends Abstract_Plugin_Exporter {
                 $pt_settings['description_template'] = $this->convert_archive_pattern($titles["metadesc-ptarchive-{$pt}"], self::POST_TYPE_ARCHIVE_TOKENS);
             }
             $pt_settings = array_filter($pt_settings, static fn ($value): bool => '' !== $value);
+            if (!empty($titles["noindex-ptarchive-{$pt}"])) {
+                $pt_settings['noindex'] = true;
+            }
             if (!empty($pt_settings)) {
                 $settings[$pt] = $pt_settings;
             }

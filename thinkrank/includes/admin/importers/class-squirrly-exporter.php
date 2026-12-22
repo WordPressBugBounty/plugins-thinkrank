@@ -214,8 +214,8 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
                     'focus_keyword'       => $focus_keywords[0] ?? '',
                     'focus_keywords'      => $focus_keywords,
                     'canonical_url'       => $this->seo_string($seo, 'canonical'),
-                    'noindex'             => $this->seo_flag($seo, 'noindex'),
-                    'nofollow'            => $this->seo_flag($seo, 'nofollow'),
+                    'noindex'             => $this->robots_flag($seo, 'noindex'),
+                    'nofollow'            => $this->robots_flag($seo, 'nofollow'),
                     'noarchive'           => $robots['noarchive'],
                     'noimageindex'        => $robots['noimageindex'],
                     'nosnippet'           => $robots['nosnippet'],
@@ -278,8 +278,8 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
                     'seo_title'        => $this->convert_term_value($this->seo_string($seo, 'title'), $term),
                     'meta_description' => $this->convert_term_value($this->seo_string($seo, 'description'), $term),
                     'canonical_url'    => $this->seo_string($seo, 'canonical'),
-                    'noindex'          => $this->seo_flag($seo, 'noindex'),
-                    'nofollow'         => $this->seo_flag($seo, 'nofollow'),
+                    'noindex'          => $this->robots_flag($seo, 'noindex'),
+                    'nofollow'         => $this->robots_flag($seo, 'nofollow'),
                     'og_title'         => $this->convert_term_value($this->seo_string($seo, 'og_title'), $term),
                     'og_description'   => $this->convert_term_value($this->seo_string($seo, 'og_description'), $term),
                 ],
@@ -420,6 +420,7 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
                     'title_formats'               => $this->extract_title_formats($patterns),
                     'post_type_settings'          => $this->extract_post_type_settings($patterns),
                     'taxonomy_settings'           => $this->extract_taxonomy_noindex($patterns),
+                    'post_type_archive_settings'  => $this->extract_post_type_archive_noindex($patterns),
                     'author_archives'             => $this->extract_author_archives($patterns),
                     'local_seo'                   => $this->extract_local_seo($opts, $organization),
                     'sitemap_settings'            => $this->normalize_sitemap($opts),
@@ -930,6 +931,12 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
      * type slug; context keys (home, category, tax-*, …) are skipped and the
      * migrator drops any slug that isn't a registered post type.
      *
+     * A public post type without a row of its own follows Squirrly's shared
+     * `custom` pattern, so it gets that pattern's noindex / nofollow
+     * (custom_robots_fallback()).
+     *
+     * @since 2.28.1 Applies the `custom` pattern's robots (#1915).
+     *
      * @param array $patterns sq_options.patterns
      * @return array Map of post_type => {title_template, description_template, custom_robots, robots}
      */
@@ -938,7 +945,10 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
 
         foreach ($patterns as $key => $pattern) {
             $key = (string) $key;
-            if (!is_array($pattern) || in_array($key, self::NON_POST_TYPE_PATTERNS, true) || strpos($key, 'tax-') === 0) {
+            // `archive-<type>` is that type's archive, not a post type
+            // (extract_post_type_archive_noindex(), #1910).
+            if (!is_array($pattern) || in_array($key, self::NON_POST_TYPE_PATTERNS, true) || strpos($key, 'tax-') === 0
+                || strpos($key, 'archive-') === 0) {
                 continue;
             }
 
@@ -970,19 +980,62 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
             }
         }
 
+        $fallback = $this->custom_robots_fallback($patterns, ['noindex', 'nofollow']);
+        if (!empty($fallback)) {
+            foreach ((array) get_post_types(['public' => true], 'names') as $post_type) {
+                $post_type = (string) $post_type;
+                if (!isset($patterns[$post_type])) {
+                    $settings[$post_type] = ['custom_robots' => true, 'robots' => $fallback];
+                }
+            }
+        }
+
         return $settings;
     }
 
     /**
-     * Taxonomy-wide noindex from the taxonomy patterns (`category`, `tag`,
-     * `tax-<taxonomy>`), in the `taxonomy_settings[<taxonomy>].noindex`
-     * shape migrate_archive_noindex() writes to the taxonomy's Content Type
-     * Matrix row (#1872).
+     * The robots directives Squirrly's shared `custom` pattern sets, among
+     * $flags.
+     *
+     * Squirrly keeps a pattern row only for the types it ships with and the
+     * ones the owner added in Automation. Every other post type and taxonomy
+     * reads its robots from `custom` (SQ_Models_Domain_Post falls back to
+     * `patterns['custom']` when the context has no row), so a `custom`
+     * noindex hides them all in Squirrly (#1915).
+     *
+     * @since 2.28.1
+     *
+     * @param array    $patterns sq_options.patterns
+     * @param string[] $flags    Directives to read
+     * @return string[] The directives `custom` sets
+     */
+    private function custom_robots_fallback(array $patterns, array $flags): array {
+        $custom = $patterns['custom'] ?? null;
+        if (!is_array($custom)) {
+            return [];
+        }
+
+        return array_values(array_filter($flags, static function (string $flag) use ($custom): bool {
+            return !empty($custom[$flag]);
+        }));
+    }
+
+    /**
+     * Taxonomy-wide noindex and nofollow from the taxonomy patterns
+     * (`category`, `tag`, `tax-<taxonomy>`), in the
+     * `taxonomy_settings[<taxonomy>]` shape migrate_archive_noindex() writes
+     * to the taxonomy's Content Type Matrix row (#1872, #1914).
+     *
+     * A public taxonomy without a row of its own (`tax-<taxonomy>`, or
+     * `category` / `tag` for the built-ins) follows the shared `custom`
+     * pattern, so it gets that pattern's noindex and nofollow (#1915).
      *
      * @since 2.28.0
+     * @since 2.28.1 Carries the pattern's nofollow, and applies the `custom`
+     *               pattern's robots.
      *
      * @param array $patterns sq_options.patterns
-     * @return array taxonomy => {noindex: true}
+     * @return array taxonomy => {noindex?: true, nofollow?: true}
      */
     private function extract_taxonomy_noindex(array $patterns): array {
         $settings = [];
@@ -999,8 +1052,69 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
                 continue;
             }
 
-            if ($taxonomy !== '' && is_array($pattern) && !empty($pattern['noindex'])) {
-                $settings[$taxonomy] = ['noindex' => true];
+            if ($taxonomy === '' || !is_array($pattern)) {
+                continue;
+            }
+            foreach (['noindex', 'nofollow'] as $flag) {
+                if (!empty($pattern[$flag])) {
+                    $settings[$taxonomy][$flag] = true;
+                }
+            }
+        }
+
+        $fallback = $this->custom_robots_fallback($patterns, ['noindex', 'nofollow']);
+        if (!empty($fallback)) {
+            $own_rows = ['category' => 'category', 'post_tag' => 'tag'];
+            foreach ((array) get_taxonomies(['public' => true], 'names') as $taxonomy) {
+                $taxonomy = (string) $taxonomy;
+                if (isset($patterns['tax-' . $taxonomy]) || (isset($own_rows[$taxonomy]) && isset($patterns[$own_rows[$taxonomy]]))) {
+                    continue;
+                }
+                $settings[$taxonomy] = array_fill_keys($fallback, true);
+            }
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Post type archive noindex, in the
+     * `post_type_archive_settings[<type>].noindex` shape
+     * migrate_archive_noindex() writes to the type's archive-only noindex
+     * (#1910).
+     *
+     * Squirrly reads a post type archive's robots from its `archive-<type>`
+     * pattern and, for a type with none, from the `archive` pattern
+     * (SQ_Models_Domain_Post::getSq()). Every type with an archive here is
+     * read, and an `archive-<type>` pattern for a type that is not, so the
+     * import can list it as not carried.
+     *
+     * @since 2.28.1
+     *
+     * @param array $patterns sq_options.patterns
+     * @return array post_type => {noindex: true}
+     */
+    private function extract_post_type_archive_noindex(array $patterns): array {
+        $types = [];
+        // Every custom type with an archive, including one served by a page
+        // (the Shop): the import reports what it cannot carry.
+        foreach (get_post_types(['public' => true, '_builtin' => false], 'objects') as $object) {
+            if (is_object($object) && empty($object->_builtin) && !empty($object->has_archive)) {
+                $types[(string) $object->name] = true;
+            }
+        }
+        foreach (array_keys($patterns) as $key) {
+            $key = (string) $key;
+            if (strpos($key, 'archive-') === 0 && strlen($key) > 8) {
+                $types[substr($key, 8)] = true;
+            }
+        }
+
+        $settings = [];
+        foreach (array_keys($types) as $post_type) {
+            $pattern = $patterns["archive-{$post_type}"] ?? ($patterns['archive'] ?? null);
+            if (is_array($pattern) && !empty($pattern['noindex'])) {
+                $settings[$post_type] = ['noindex' => true];
             }
         }
 
@@ -1401,7 +1515,7 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
      * `isHomeUrl()` compares them: host without `www.`, path without
      * slashes, any scheme.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @param string $url URL to test
      * @return bool
      */
@@ -1423,7 +1537,7 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
      * The running plugin's SQ_VERSION wins over the version Squirrly last
      * stored in its options. An unknown version is taken as current.
      *
-     * @since 2.26.2
+     * @since 2.28.0
      * @param array $opts Decoded sq_options
      * @return bool
      */
@@ -1644,6 +1758,27 @@ class Squirrly_Exporter extends Abstract_Plugin_Exporter {
      */
     private function seo_flag(array $seo, string $key): int {
         return !empty($seo[$key]) ? 1 : 0;
+    }
+
+    /**
+     * One of Squirrly's per-object robots switches (`noindex`, `nofollow`):
+     * 1 when on, '' when off.
+     *
+     * Squirrly reads an off switch as no decision: SQ_Models_Domain_Post
+     * fills every empty value from the object's pattern (its post type's or
+     * taxonomy's row, else `custom`), so a post with only nofollow on still
+     * renders its post type's noindex. A 0 here would be imported as an
+     * explicit `noindex: false` beside the nofollow and make the post
+     * indexable (#1907); the migrator skips ''.
+     *
+     * @since 2.28.1
+     *
+     * @param array  $seo Parsed seo array
+     * @param string $key Field
+     * @return int|string
+     */
+    private function robots_flag(array $seo, string $key) {
+        return !empty($seo[$key]) ? 1 : '';
     }
 
     /**

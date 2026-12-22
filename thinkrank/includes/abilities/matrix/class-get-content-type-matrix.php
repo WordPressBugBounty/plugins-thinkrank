@@ -122,6 +122,18 @@ class Get_Content_Type_Matrix extends Ability_Base {
 							'robots_state_fingerprint' => [ 'type' => [ 'string', 'null' ], 'pattern' => '^[a-f0-9]{64}$' ],
 							'sitemap_include'  => [ 'type' => [ 'boolean', 'null' ] ],
 							'supports_sitemap' => [ 'type' => 'boolean' ],
+							'has_archive'      => [
+								'type'        => 'boolean',
+								'description' => __( 'Post types only: whether the type has an archive of its own, which archive_noindex applies to. False when the archive is served by a page (archive_page).', 'thinkrank' ),
+							],
+							'archive_page'     => [
+								'type'        => 'string',
+								'description' => __( 'Post types only: the title of the page that serves the archive (the WooCommerce Shop page for products), whose own robots apply there. Empty otherwise.', 'thinkrank' ),
+							],
+							'archive_noindex'  => [
+								'type'        => 'boolean',
+								'description' => __( 'Post types with an archive only: whether the archive is noindexed and left out of the sitemap on its own, apart from the items.', 'thinkrank' ),
+							],
 							'title_template'   => [
 								'type'        => 'string',
 								'description' => __( 'Taxonomy entities only: the default title template of the taxonomy\'s terms. Empty when none is set.', 'thinkrank' ),
